@@ -1,8 +1,29 @@
-# Research notes (checked 2026-11-15)
+# Research notes (checked 2026-11-15, updated 2026-11-24 for rusty_mp3 1.2.2)
 
 What was verified before building, and where Gemini's note (quoted in
 the brief) was right, overstated, or wrong. Sources are the live pages
 and the vendored crate source, not memory.
+
+## Update 2026-11-24 — rusty_mp3 1.0.6 → 1.2.2
+
+- **Latest: 1.2.2** (published 2026-11-23). MSRV still 1.85.
+  1.1.0 (2026-11-19) added MPEG-1/2 **Layer I and Layer II
+  decoding**; 1.2.0 (2026-11-21) made the decoder **refuse frames
+  that cannot be decoded sanely** ("no silent decode of non-audio")
+  and moved `MP3_ISA` / `MP3_CENSUS` env reads behind the
+  `env-tuning` feature (default off); 1.2.1 / 1.2.2 are dependency
+  updates only.
+- **Public API diff (1.0.6 → 1.2.2, by diffing the vendored
+  sources):** encoder API (`encode/mod.rs`) and `frame.rs` are
+  **unchanged**; `lib.rs` only adds `MAX_OUTPUT_AMPLITUDE` and a
+  `layer12` module. `src/encode/` is byte-for-byte identical.
+- **Encode output verified byte-identical:** a deterministic A/B
+  probe (`/tmp/mp3ab`, 6 cases — stereo/mono sine, chirp+noise at
+  128k/320k/VBR) produced the same lengths and FNV-1a hashes under
+  1.0.6 and 1.2.2. The exact pin moves `=1.0.6` → `=1.2.2`; no
+  binding code changed.
+- The 1.0.6 notes below are the original check; they still describe
+  the encoder behaviour, which 1.2.2 did not touch.
 
 ## rusty_mp3 — the codec
 

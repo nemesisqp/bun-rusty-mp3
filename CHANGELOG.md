@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.1.2 — 2026-11-24
+
+- **rusty_mp3 1.0.6 → 1.2.2** (exact pin). Upstream since 1.0.6:
+  1.1.0 added MPEG-1/2 Layer I + II decoding; 1.2.0 made the
+  decoder refuse frames that cannot be decoded sanely and moved
+  `MP3_ISA` / `MP3_CENSUS` behind the `env-tuning` feature (default
+  off); 1.2.1 / 1.2.2 are dependency updates. No binding code
+  changed — the encoder API and `src/encode/` are untouched
+  upstream.
+- **Encode output verified byte-identical** to 1.0.6: a
+  deterministic A/B probe (6 cases, stereo/mono sine, chirp+noise
+  at 128k / 320k / VBR) gave the same lengths and hashes under both
+  versions.
+- Full suite green on the new codec: 43 JS + 6 Rust tests (Node 24
+  + Bun 1.4.4), clippy / fmt / typecheck clean, example
+  byte-identical on Node + Bun (17097 bytes, RMS 0.00006).
+- Benchmarks re-run against 1.2.2 — see `README.md` /
+  `docs/PERFORMANCE.md`: speedups **2.4–8.0×** vs lamejs (same
+  2–8× range as 1.0.6); decode faster, 461→590× realtime on Bun
+  and 600→624× on Node. The re-run VM was heavily loaded (load
+  2.8–4.3), so absolute ms are inflated vs the 1.0.6 run — the
+  relative speedups are the comparable number.
+
 ## 0.1.1 — 2026-11-17
 
 Release to validate npm trusted publishing (OIDC). The release

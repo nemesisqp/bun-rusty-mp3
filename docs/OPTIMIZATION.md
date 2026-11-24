@@ -107,6 +107,20 @@ no fork.**
   quantizer (deliberate f64 bit-exactness choice), parallelizing Huffman
   emit / the rate loop (inherently serial).
 
+## Update 2026-11-24 — rusty_mp3 1.2.2
+
+- `src/encode/` is byte-for-byte identical between 1.0.6 and 1.2.2,
+  and a deterministic A/B probe confirmed byte-identical encoder
+  output on 6 cases — so the stage profile and the prototype
+  numbers above still describe the current codec.
+- `MP3_ISA` / `MP3_CENSUS` env reads are now behind the crate's
+  `env-tuning` feature (default off, since 1.2.0). The scalar-vs-SIMD
+  comparison in this doc was measured on 1.0.6 with the env var;
+  repeating it on 1.2.2 needs the feature enabled.
+- The decoder changed (Layer I/II decoding, refusal of insane
+  frames), so decode-side numbers may have moved; the 1.2.2 bench
+  re-run is in `README.md` / `docs/PERFORMANCE.md`.
+
 ## Verdict
 
 - The opus-style binding win does not exist here: the binding is

@@ -1,9 +1,48 @@
 # Performance
 
-Measured numbers for `bun-rusty-mp3` v0.1.0. Nothing here is a claim
+Measured numbers for `bun-rusty-mp3`. Nothing here is a claim
 from a README — every number below was measured on this machine with
 `bench/bench.mjs` (encode) or the test suite (quality). Re-run them
 yourself: `bun bench/bench.mjs`, `node bench/bench.mjs`, `npm test`.
+
+## v0.1.2 (rusty_mp3 1.2.2) — 2026-11-24
+
+Third of three runs, after the VM load fell (load average 2.8 at
+run start; runs 1–2 were taken at load 4.3 and swing wildly — e.g.
+Bun stereo sine 291 / 479 / 163 ms across the three runs). The
+relative speedups are stable across runs; the absolute ms are
+inflated by the loaded VM, so compare speedups, not ms, against
+the v0.1.0 baseline below. **Encode output is byte-identical to
+1.0.6** (deterministic A/B probe, 6 cases, same lengths and hashes)
+— `src/encode/` is unchanged upstream — so any ms difference is
+machine load, not the codec. Decode improved: 461→590× (Bun),
+600→624× (Node).
+
+### Bun 1.4.4
+
+| Case | bun-rusty-mp3 | lamejs | Speedup |
+| --- | --- | --- | --- |
+| stereo, chirp + noise | 195 ms (51× realtime) | 1142 ms (9×) | 5.86× |
+| stereo, sine 440/880 Hz | 163 ms (61×) | 523 ms (19×) | 3.21× |
+| mono, sine 440 Hz | 127 ms (79×) | 308 ms (32×) | 2.42× |
+
+### Node 24.22.1
+
+| Case | bun-rusty-mp3 | lamejs | Speedup |
+| --- | --- | --- | --- |
+| stereo, chirp + noise | 187 ms (53× realtime) | 1491 ms (7×) | 7.97× |
+| stereo, sine 440/880 Hz | 170 ms (59×) | 668 ms (15×) | 3.93× |
+| mono, sine 440 Hz | 125 ms (80×) | 580 ms (17×) | 4.63× |
+
+### Decode speed (ours only — lamejs has no decoder)
+
+| Case | Bun | Node |
+| --- | --- | --- |
+| decode 10 s stereo | 17 ms (590× realtime) | 16 ms (624× realtime) |
+
+## v0.1.0 baseline (rusty_mp3 1.0.6) — 2026-11-15
+
+Kept for comparison; same method, quieter VM.
 
 ## Method
 
