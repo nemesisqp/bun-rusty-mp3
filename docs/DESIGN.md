@@ -11,7 +11,7 @@ JS caller (lamejs API)
   └─ lib/loader.js     — prebuilt loading, ERR_BUN_RUSTY_MP3_NO_PREBUILT
   └─ binding.js        — napi-rs generated loader (do not hand-edit)
   └─ src/lib.rs        — thin napi layer over rusty_mp3
-  └─ rusty_mp3 1.2.2   — pure-Rust MP3 codec (exact pin)
+  └─ rusty_mp3 1.2.5   — pure-Rust MP3 codec (exact pin)
 ```
 
 The JS wrapper owns all defaults, validation and the public surface;
@@ -42,7 +42,7 @@ surface as JS exceptions.
 
 ## The reservoir finding (read this before "fixing" streaming)
 
-`rusty_mp3` 1.2.2 has a **3R1 reservoir-RD mode, default ON for CBR
+`rusty_mp3` 1.2.5 has a **3R1 reservoir-RD mode, default ON for CBR
 MPEG-1 at ≤ 256 kbps**: frames are encoded during `push`, banked in
 the encoder state, and assembled into the bit-reservoir stream only at
 `finish()`. Consequences, all verified live (see `test/mp3.test.mjs`,
@@ -97,7 +97,7 @@ errors (`Unsupported` for a bad sample rate on first push,
 
 ## Lessons carried over from bun-rusty-opus
 
-- **Pin the codec exact** (`=1.2.2`) after verifying the API against
+- **Pin the codec exact** (`=1.2.5`) after verifying the API against
   that version, and document why (encoder bytes may change in minor
   releases — the crate's own README says so).
 - **Never `-C target-cpu=native` in shipped builds.** The codec

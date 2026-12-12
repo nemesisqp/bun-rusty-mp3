@@ -142,41 +142,44 @@ Encode of 10 s of PCM, 44.1 kHz, 128 kbps, median of 3 runs
 (`bun bench/bench.mjs`), on this project's VM (Linux x64, shared
 1.5 CPU, portable prebuilt — no `target-cpu=native`). Your numbers
 will differ; run the bench yourself. Full method and quality numbers
-in `docs/PERFORMANCE.md`. Numbers below are **v0.1.2 / rusty_mp3
-1.2.2** (2026-11-24); the v0.1.0 / 1.0.6 numbers are kept in
-`docs/PERFORMANCE.md` for comparison.
+in `docs/PERFORMANCE.md`. Numbers below are **v0.1.3 / rusty_mp3
+1.2.5** (2026-12-13); the v0.1.2 / 1.2.2 and v0.1.0 / 1.0.6 numbers
+are kept in `docs/PERFORMANCE.md` for comparison.
 
 **Bun 1.4.4**
 
 | Case | bun-rusty-mp3 | lamejs | Speedup |
 | --- | --- | --- | --- |
-| stereo, chirp + noise | 195 ms (51× realtime) | 1142 ms (9×) | **5.86×** |
-| stereo, sine 440/880 Hz | 163 ms (61×) | 523 ms (19×) | **3.21×** |
-| mono, sine 440 Hz | 127 ms (79×) | 308 ms (32×) | **2.42×** |
-| decode, 10 s stereo | 17 ms (590× realtime) | — (no decoder) | — |
+| stereo, chirp + noise | 86 ms (117× realtime) | 728 ms (14×) | **8.49×** |
+| stereo, sine 440/880 Hz | 79 ms (127× realtime) | 308 ms (33×) | **3.90×** |
+| mono, sine 440 Hz | 66 ms (151× realtime) | 161 ms (62×) | **2.42×** |
+| decode, 10 s stereo | 16 ms (643× realtime) | — (no decoder) | — |
 
 **Node 24.22.1**
 
 | Case | bun-rusty-mp3 | lamejs | Speedup |
 | --- | --- | --- | --- |
-| stereo, chirp + noise | 187 ms (53× realtime) | 1491 ms (7×) | **7.97×** |
-| stereo, sine 440/880 Hz | 170 ms (59×) | 668 ms (15×) | **3.93×** |
-| mono, sine 440 Hz | 125 ms (80×) | 580 ms (17×) | **4.63×** |
-| decode, 10 s stereo | 16 ms (624× realtime) | — (no decoder) | — |
+| stereo, chirp + noise | 88 ms (114× realtime) | 972 ms (10×) | **11.05×** |
+| stereo, sine 440/880 Hz | 77 ms (129× realtime) | 478 ms (21×) | **6.18×** |
+| mono, sine 440 Hz | 66 ms (151× realtime) | 336 ms (30×) | **5.06×** |
+| decode, 10 s stereo | 16 ms (608× realtime) | — (no decoder) | — |
 
 Honest caveats, read before quoting these numbers:
 
-- The speedup is **2–8×**, not the 100×+ the crate's "120× realtime"
+- The speedup is **2.4–11.1×**, not the 100×+ the crate's "120× realtime"
   figure might suggest — lamejs (pure-JS LAME) is already fast, and
   the comparison is encode-vs-encode on the same machine. The crate's
-  120× is an absolute throughput claim (ours measures 51–80× on this
-  shared VM in the 1.2.2 run, 68–98× in the quieter 1.0.6 run); the
-  *relative* speedup over lamejs is what matters here.
-- The 1.2.2 re-run happened on a heavily loaded VM (load average
-  2.8–4.3 on a 1.5-CPU share), so the absolute ms are inflated vs the
-  1.0.6 run — lamejs slowed by the same factor, which is why the
-  speedups (2.4–8.0×) still match the earlier run. Decode got
-  measurably faster (461→590× Bun, 600→624× Node).
+  120× is an absolute throughput claim (ours measures 114–151× on this
+  shared VM in the 1.2.5 run); the *relative* speedup over lamejs is
+  what matters here.
+- This run was on a quiet VM (load average 0.1–1.6), unlike the
+  heavily loaded 1.2.2 run (2.8–4.3), so the absolute ms are *not*
+  comparable to the 1.2.2 table — the comparable number is the encode
+  speedup vs the same-day 1.2.2 baseline, **1.34–1.42×** (see
+  `docs/PERFORMANCE.md`). Decode is unchanged within measurement
+  noise (10 s case: 590→643× Bun, 624→608× Node); upstream's 1.12×
+  decode claim, measured on a 60-minute stream on a dedicated core,
+  does not reproduce on this VM.
 - Speedup is smallest on pure tones (lamejs is fastest there) and
   largest on complex signals.
 - Quality is close to lamejs, not identical: round-trip RMS error at
@@ -205,7 +208,7 @@ native binding fails the run, it does not skip the codec tests.
 
 ## How it works
 
-`src/lib.rs` is a thin napi-rs layer over `rusty_mp3` 1.2.2 (exact pin —
+`src/lib.rs` is a thin napi-rs layer over `rusty_mp3` 1.2.5 (exact pin —
 the crate states encoder output may change in minor releases, so the
 pin is deliberate). Inputs arrive as zero-copy `BufferSlice` views;
 mono s16le bytes go straight into `push_pcm_s16le` with no copy.

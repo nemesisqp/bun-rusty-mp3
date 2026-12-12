@@ -1,6 +1,6 @@
 [package]
 name = "bun-rusty-mp3"
-version = "0.1.2"
+version = "0.1.3"
 edition = "2021"
 description = "Bun/Node bindings to rusty_mp3 — a pure-Rust MP3 codec, drop-in replacement for @breezystack/lamejs"
 license = "MIT"
@@ -19,7 +19,10 @@ napi-derive = "3"
 # releases when quality improves (1.x API is stable, encoder bytes are not
 # guaranteed stable). Pin exact so a `cargo update` never silently changes
 # encoded output; bump deliberately with a re-run of the test suite + bench.
-rusty_mp3 = "=1.2.2"
+# 1.2.5 (2026-12-05) verified byte-identical to 1.2.2 in this repo
+# (deterministic A/B probe, 6 cases, same lengths and sha256) — see
+# CHANGELOG.md 0.1.3.
+rusty_mp3 = "=1.2.5"
 
 [build-dependencies]
 napi-build = "2"

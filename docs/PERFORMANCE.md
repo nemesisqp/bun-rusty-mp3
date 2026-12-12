@@ -5,6 +5,60 @@ from a README — every number below was measured on this machine with
 `bench/bench.mjs` (encode) or the test suite (quality). Re-run them
 yourself: `bun bench/bench.mjs`, `node bench/bench.mjs`, `npm test`.
 
+## v0.1.3 (rusty_mp3 1.2.5) — 2026-12-13
+
+Same-day back-to-back re-run against 1.2.2, quiet VM (load 0.1–1.6;
+the 1.2.2 run below was measured minutes earlier on the same VM, so
+the two columns are directly comparable — unlike the 0.1.2 table,
+taken under load 2.8–4.3). **Encode output is byte-identical to
+1.2.2** (deterministic A/B probe, 6 cases, same lengths and sha256
+— see hashes below). Encode is **1.34–1.42× faster than 1.2.2**,
+matching upstream's 1.43× claim within measurement conditions.
+Decode is unchanged within noise (see the 60 s probe).
+
+### Bun 1.4.4 — encode, 1.2.2 vs 1.2.5 (median of 3 runs)
+
+| Case | 1.2.2 | 1.2.5 | Speedup |
+| --- | --- | --- | --- |
+| stereo, chirp + noise | 122 ms (82× realtime) | 86 ms (117×) | 1.42× |
+| stereo, sine 440/880 Hz | 107 ms (94×) | 79 ms (127×) | 1.35× |
+| mono, sine 440 Hz | 89 ms (112×) | 66 ms (151×) | 1.34× |
+
+### Node 24.22.1 — encode, 1.2.2 vs 1.2.5
+
+| Case | 1.2.2 | 1.2.5 | Speedup |
+| --- | --- | --- | --- |
+| stereo, chirp + noise | 123 ms (82× realtime) | 88 ms (114×) | 1.39× |
+| stereo, sine 440/880 Hz | 108 ms (93×) | 77 ms (129×) | 1.39× |
+| mono, sine 440 Hz | 90 ms (112×) | 66 ms (151×) | 1.35× |
+
+### Decode speed
+
+10 s stereo bench case: Bun 16.5 ms (605×) → 15.6 ms (643×);
+Node 13.0 ms (769×) → 16.4 ms (608×). That 10 s case is ~15 ms of
+work, so a single number is noise — a focused 60 s decode probe
+(15 repetitions, median) was run on both versions with the same
+input file: Bun 95.7 ms → 93.2 ms (round 1) / 92.5 ms (round 2);
+Node 96.4 ms → 107.8 ms (round 1) / 97.5 ms (round 2). Ranges
+overlap heavily (89–117 ms); pooled, decode is flat. Upstream's
+1.12× decode claim was measured on a 60-minute stream on a
+dedicated core and does not reproduce on this shared VM — reported
+as-is, not as a speedup.
+
+### Byte-identical encode (A/B probe, 6 cases, 10 s, 44.1 kHz)
+
+Same length and sha256 under 1.2.2 and 1.2.5 (probe run twice on
+1.2.2 — deterministic — then once on 1.2.5):
+
+| Case | Length | sha256 |
+| --- | --- | --- |
+| stereo sine 440/880, 128k CBR | 160545 | `0f62acf357de7df205929a96b739d1cd093229e2b45f5923c3547f64429ad405` |
+| stereo chirp/noise, 128k CBR | 160545 | `6d0ffde8215c7659c32d47f262a2b684518a8e55fe8f15dea35934265664589a` |
+| mono sine 440, 128k CBR | 160545 | `13b89b5ceed32e1112a90666d72821e1571d90e77580358773b90349a6a315b8` |
+| stereo sine 440/880, 320k CBR | 401940 | `606fbec98180a04f4e2daa8117a7931c4e245dc98ead1ea023b72ed87b2df3f4` |
+| mono sine 440, 320k CBR | 401940 | `5b1182e611707c4969995783ae905ef718e8c7f68be972c9aa15b70d3ddd0360` |
+| stereo sine 440/880, VBR q2 | 235809 | `0ba51ca427036b03af672f2534cf8cc905c38cae0d667372a1be77b1d5a27c79` |
+
 ## v0.1.2 (rusty_mp3 1.2.2) — 2026-11-24
 
 Third of three runs, after the VM load fell (load average 2.8 at

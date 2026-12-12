@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.1.3 — 2026-12-13
+
+- **rusty_mp3 1.2.2 → 1.2.5** (exact pin). Upstream since 1.2.2:
+  1.2.3 cut encoder instructions 41–44% (per-table codeword-length
+  arrays, bounds-check-free FFT butterflies, 64-bit accumulator in
+  the bit writer, interchanged long-block MDCT loop) with
+  byte-identical output; 1.2.4 made the decoder 1.12× faster in wall
+  time (second-level Huffman table, no redundant zero-fills),
+  also byte-identical; 1.2.5 is a first hardening audit with two
+  fuzz-found decoder fixes. No binding code changed.
+- **Encode output verified byte-identical** to 1.2.2: a
+  deterministic A/B probe (6 cases, stereo/mono sine, chirp+noise
+  at 128k / 320k / VBR) gave the same lengths and sha256 hashes
+  under both versions (e.g. stereo sine 128k: 160545 bytes,
+  `0f62acf3…`; VBR q2: 235809 bytes, `0ba51ca4…`).
+- Full suite green on the new codec: 43 JS + 6 Rust tests (Node 24
+  + Bun 1.4.4), clippy / fmt / typecheck clean.
+- Benchmarks re-run against 1.2.5 — see `README.md` /
+  `docs/PERFORMANCE.md`: encode **1.34–1.42× faster than 1.2.2**
+  (same-day back-to-back run, quiet VM), so speedups vs lamejs are
+  now **2.4–11.1×**. Decode is unchanged within measurement noise
+  on this VM (10 s case: 590→643× Bun, 624→608× Node; 60 s probe:
+  Bun 95.7→92.5 ms, Node 96.4→97.5 ms median) — upstream's 1.12×
+  decode claim, measured on a 60-minute stream on a dedicated core,
+  does not reproduce here.
+
 ## 0.1.2 — 2026-11-24
 
 - **rusty_mp3 1.0.6 → 1.2.2** (exact pin). Upstream since 1.0.6:
