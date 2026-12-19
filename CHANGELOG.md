@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 — 2026-12-19
 
 - **New encoder engine: `flame`.** `new Mp3Encoder(ch, rate, kbps,
   { engine: 'flame' })` encodes with FLAME (Forecast's LAME

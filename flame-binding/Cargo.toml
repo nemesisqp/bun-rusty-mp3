@@ -1,6 +1,6 @@
 [package]
 name = "bun-rusty-mp3-flame"
-version = "0.1.3"
+version = "0.2.0"
 edition = "2021"
 description = "FLAME encoder engine for @ndqp/bun-rusty-mp3, dynamically loaded on demand"
 license = "LGPL-2.0-or-later"
