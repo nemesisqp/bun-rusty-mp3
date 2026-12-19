@@ -153,6 +153,26 @@ jobs:
             echo "$triple <- $f"
           done
           ls npm/*/ | head -40
+      - name: Include FLAME module in platform package files
+        # napi create-npm-dirs generates files: [<main>.node] only;
+        # without this the flame .node is placed in the dir but
+        # excluded from the published tarball.
+        run: |
+          node -e '
+            const fs = require("fs");
+            for (const dir of fs.readdirSync("npm")) {
+              const p = `npm/${dir}/package.json`;
+              const pkg = JSON.parse(fs.readFileSync(p, "utf8"));
+              const flame = `bun-rusty-mp3-flame.${dir}.node`;
+              if (!fs.existsSync(`npm/${dir}/${flame}`)) {
+                console.error(`missing ${flame}`); process.exit(1);
+              }
+              pkg.files = [...new Set([...(pkg.files || []), flame])];
+              pkg.license = "MIT AND LGPL-2.0-or-later";
+              fs.writeFileSync(p, JSON.stringify(pkg, null, 2) + "\n");
+              console.log(dir, pkg.files);
+            }
+          '
       # --no-gh-release: by default prepublish also creates a GitHub
       # Release, which needs a lerna-style release commit ("chore(release):
       # publish / - @ndqp/bun-rusty-mp3@x.y.z") — our tagged commits are

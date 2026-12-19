@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1 — 2026-12-19
+
+- Fix: the FLAME native module was missing from the published
+  platform packages in 0.2.0 (napi's generated `files` list only
+  named the main binary), so `engine: 'flame'` could not load.
+  The rusty default was unaffected.
+
+
 ## 0.2.0 — 2026-12-19
 
 - **New encoder engine: `flame`.** `new Mp3Encoder(ch, rate, kbps,
