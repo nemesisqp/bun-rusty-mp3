@@ -25,6 +25,34 @@ use crate::types::{
     FlameParams, GrInfo, LameInternalFlags, Max, Min, SBMAX_l, FLOAT, SAMPLES_PER_GRANULE, SFBMAX,
 };
 
+/// x86-64 SIMD tier for runtime dispatch of hot table scans:
+/// 2 = AVX-512F/BW/VL, 1 = AVX2+BMI, 0 = scalar baseline. The
+/// clones only widen auto-vectorization; Rust never contracts to
+/// FMA or reassociates FP, so every tier produces identical bytes
+/// (golden corpus verifies on AVX-512 hardware; scalar/AVX2 tiers
+/// run the same source). Cached after first detection.
+#[cfg(target_arch = "x86_64")]
+pub(crate) fn simd_tier() -> u8 {
+    static TIER: OnceLock<u8> = OnceLock::new();
+    *TIER.get_or_init(|| {
+        if std::is_x86_feature_detected!("avx512f")
+            && std::is_x86_feature_detected!("avx512bw")
+            && std::is_x86_feature_detected!("avx512vl")
+        {
+            2
+        } else if std::is_x86_feature_detected!("avx2")
+            && std::is_x86_feature_detected!("bmi1")
+            && std::is_x86_feature_detected!("bmi2")
+            && std::is_x86_feature_detected!("lzcnt")
+            && std::is_x86_feature_detected!("popcnt")
+        {
+            1
+        } else {
+            0
+        }
+    })
+}
+
 // ------------------------------------------------------------------
 // Constants (flame_quant.h:241-261, 972)
 // ------------------------------------------------------------------
@@ -611,8 +639,13 @@ pub struct FqState {
     /// The side_mask option as a factor.
     pub side_mask: f32,
     pub sc: FqScratch,
-    /// C `fq_frame *q`: the lookahead ring buffer.
-    pub q: Vec<FqFrame>,
+    /// C `fq_frame *q`: the lookahead ring buffer. Frames are
+    /// boxed (~550 KB each): the C ring holds pointers, and moving
+    /// a frame by value would memcpy it several times per frame.
+    pub q: Vec<Box<FqFrame>>,
+    /// Spare frame swapped into a ring slot while its frame is
+    /// taken out for analysis/solve (see entry::take_frame).
+    pub spare: Option<Box<FqFrame>>,
     /// C `fq_frame *rdo_trial`.
     pub rdo_trial: Option<Box<FqFrame>>,
     pub cap: i32,
@@ -934,6 +967,7 @@ impl Default for FqState {
             side_mask: 0.0,
             sc: FqScratch::default(),
             q: Vec::new(),
+            spare: None,
             rdo_trial: None,
             cap: 0,
             head: 0,

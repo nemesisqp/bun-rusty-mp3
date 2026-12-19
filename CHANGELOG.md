@@ -16,6 +16,10 @@
   The port is byte-identical to the scalar no-fast-math C reference
   on all 25 golden cases plus 8 extra configurations
   (`flame-rs/tests/golden/`). 51 JS tests (43 existing + 8 flame).
+  Speed after optimization (boxed lookahead ring, runtime
+  AVX2/AVX-512 dispatch on the table scans): ~35x realtime mono
+  64k on the test VM, at parity with the scalar C reference on
+  stereo, output bytes unchanged.
 
 ## 0.1.3 — 2026-12-13
 

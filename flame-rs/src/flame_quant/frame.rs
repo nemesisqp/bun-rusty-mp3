@@ -701,6 +701,60 @@ pub fn fq_proxy_frame(
 /// and step and skips unavailable (`dist >= FQ_BIG`) entries.
 pub fn fq_proxy_frame_batch(
     gfc: &LameInternalFlags,
+    fp: &FlameParams,
+    f: &FqFrame,
+    lams: &[f32],
+    nlam: i32,
+    bits_out: &mut [f32],
+    d_out: &mut [f32],
+) {
+    // Runtime SIMD dispatch (see simd_tier): identical FP order
+    // and output, wider auto-vectorization of the table scans.
+    #[cfg(target_arch = "x86_64")]
+    match super::simd_tier() {
+        // SAFETY: tier checked the required features.
+        2 => unsafe {
+            return fq_proxy_frame_batch_avx512(gfc, fp, f, lams, nlam, bits_out, d_out);
+        },
+        1 => unsafe {
+            return fq_proxy_frame_batch_avx2(gfc, fp, f, lams, nlam, bits_out, d_out);
+        },
+        _ => {}
+    }
+    fq_proxy_frame_batch_impl(gfc, fp, f, lams, nlam, bits_out, d_out)
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,bmi1,bmi2,lzcnt,popcnt")]
+unsafe fn fq_proxy_frame_batch_avx2(
+    gfc: &LameInternalFlags,
+    fp: &FlameParams,
+    f: &FqFrame,
+    lams: &[f32],
+    nlam: i32,
+    bits_out: &mut [f32],
+    d_out: &mut [f32],
+) {
+    fq_proxy_frame_batch_impl(gfc, fp, f, lams, nlam, bits_out, d_out)
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx512f,avx512bw,avx512vl,bmi1,bmi2")]
+unsafe fn fq_proxy_frame_batch_avx512(
+    gfc: &LameInternalFlags,
+    fp: &FlameParams,
+    f: &FqFrame,
+    lams: &[f32],
+    nlam: i32,
+    bits_out: &mut [f32],
+    d_out: &mut [f32],
+) {
+    fq_proxy_frame_batch_impl(gfc, fp, f, lams, nlam, bits_out, d_out)
+}
+
+#[inline(always)]
+fn fq_proxy_frame_batch_impl(
+    gfc: &LameInternalFlags,
     _fp: &FlameParams,
     f: &FqFrame,
     lams: &[f32],
@@ -726,24 +780,39 @@ pub fn fq_proxy_frame_batch(
                     let hv = u.has_v[b];
                     let mut best = u.dz[b] + lp * u.pz[b];
                     let (mut bb, mut bd) = (0.0f32, u.dz[b]);
+                    // Hoisted row slices + pz branch out of the k
+                    // loop; same scan order and strict-< update.
+                    let pz_b = u.pz[b];
                     for v in 0..FQ_NV {
                         if v > 0 && ((hv >> v) & 1) == 0 {
                             continue;
                         }
-                        for k in 1..km {
-                            let k = k as usize;
-                            if v > 0 && u.dist[v][b][k] >= FQ_BIG {
-                                continue;
+                        let dist_vb = &u.dist[v][b][1..km as usize];
+                        let fb_vb = &u.fb[v][b][1..km as usize];
+                        if pz_b > 0.0 {
+                            let fbp_vb = &u.fbp[v][b][1..km as usize];
+                            for ((&dist, &fb), &fbp) in dist_vb.iter().zip(fb_vb).zip(fbp_vb) {
+                                if v > 0 && dist >= FQ_BIG {
+                                    continue;
+                                }
+                                let c = dist + (lam - lp) * fb + lp * fbp;
+                                if c < best {
+                                    best = c;
+                                    bb = fb;
+                                    bd = dist;
+                                }
                             }
-                            let c = if u.pz[b] > 0.0 {
-                                u.dist[v][b][k] + (lam - lp) * u.fb[v][b][k] + lp * u.fbp[v][b][k]
-                            } else {
-                                u.dist[v][b][k] + lam * u.fb[v][b][k]
-                            };
-                            if c < best {
-                                best = c;
-                                bb = u.fb[v][b][k];
-                                bd = u.dist[v][b][k];
+                        } else {
+                            for (&dist, &fb) in dist_vb.iter().zip(fb_vb) {
+                                if v > 0 && dist >= FQ_BIG {
+                                    continue;
+                                }
+                                let c = dist + lam * fb;
+                                if c < best {
+                                    best = c;
+                                    bb = fb;
+                                    bd = dist;
+                                }
                             }
                         }
                     }
@@ -794,6 +863,118 @@ pub fn fq_curve_l2(f: &FqFrame, bits: i32) -> f64 {
 /// sequential batch loop below, at the same lambdas.
 #[allow(clippy::too_many_arguments)]
 pub fn fq_frame_points(
+    gfc: &LameInternalFlags,
+    fp: &FlameParams,
+    sc: &mut FqScratch,
+    f: &mut FqFrame,
+    l2c: f64,
+    maxbits: i32,
+    proxy_b_ratio: f32,
+    proxy_d_ratio: f32,
+    l2_mean: &mut f64,
+) {
+    // Runtime SIMD dispatch (see simd_tier).
+    #[cfg(target_arch = "x86_64")]
+    match super::simd_tier() {
+        // SAFETY: tier checked the required features.
+        2 => unsafe {
+            return fq_frame_points_avx512(
+                gfc,
+                fp,
+                sc,
+                f,
+                l2c,
+                maxbits,
+                proxy_b_ratio,
+                proxy_d_ratio,
+                l2_mean,
+            );
+        },
+        1 => unsafe {
+            return fq_frame_points_avx2(
+                gfc,
+                fp,
+                sc,
+                f,
+                l2c,
+                maxbits,
+                proxy_b_ratio,
+                proxy_d_ratio,
+                l2_mean,
+            );
+        },
+        _ => {}
+    }
+    fq_frame_points_impl(
+        gfc,
+        fp,
+        sc,
+        f,
+        l2c,
+        maxbits,
+        proxy_b_ratio,
+        proxy_d_ratio,
+        l2_mean,
+    )
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,bmi1,bmi2,lzcnt,popcnt")]
+#[allow(clippy::too_many_arguments)]
+unsafe fn fq_frame_points_avx2(
+    gfc: &LameInternalFlags,
+    fp: &FlameParams,
+    sc: &mut FqScratch,
+    f: &mut FqFrame,
+    l2c: f64,
+    maxbits: i32,
+    proxy_b_ratio: f32,
+    proxy_d_ratio: f32,
+    l2_mean: &mut f64,
+) {
+    fq_frame_points_impl(
+        gfc,
+        fp,
+        sc,
+        f,
+        l2c,
+        maxbits,
+        proxy_b_ratio,
+        proxy_d_ratio,
+        l2_mean,
+    )
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx512f,avx512bw,avx512vl,bmi1,bmi2")]
+#[allow(clippy::too_many_arguments)]
+unsafe fn fq_frame_points_avx512(
+    gfc: &LameInternalFlags,
+    fp: &FlameParams,
+    sc: &mut FqScratch,
+    f: &mut FqFrame,
+    l2c: f64,
+    maxbits: i32,
+    proxy_b_ratio: f32,
+    proxy_d_ratio: f32,
+    l2_mean: &mut f64,
+) {
+    fq_frame_points_impl(
+        gfc,
+        fp,
+        sc,
+        f,
+        l2c,
+        maxbits,
+        proxy_b_ratio,
+        proxy_d_ratio,
+        l2_mean,
+    )
+}
+
+#[inline(always)]
+#[allow(clippy::too_many_arguments)]
+fn fq_frame_points_impl(
     gfc: &LameInternalFlags,
     fp: &FlameParams,
     _sc: &mut FqScratch,
@@ -1284,6 +1465,66 @@ pub fn fq_build_dp_tables(f: &mut FqFrame, r: i32) {
 pub fn fq_dp_step(
     vp: &[f32],
     vp_base: usize,
+    rcap: i32,
+    pshift: &[i16],
+    pd: &[f32],
+    np: i32,
+    r_lim: i32,
+    vc: &mut [f32],
+) {
+    // Runtime SIMD dispatch (see simd_tier): the min-plus inner
+    // loop auto-vectorizes; min/add order per element is exact.
+    #[cfg(target_arch = "x86_64")]
+    match super::simd_tier() {
+        // SAFETY: tier checked the required features.
+        2 => unsafe {
+            return fq_dp_step_avx512(vp, vp_base, rcap, pshift, pd, np, r_lim, vc);
+        },
+        1 => unsafe {
+            return fq_dp_step_avx2(vp, vp_base, rcap, pshift, pd, np, r_lim, vc);
+        },
+        _ => {}
+    }
+    fq_dp_step_impl(vp, vp_base, rcap, pshift, pd, np, r_lim, vc)
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,bmi1,bmi2,lzcnt,popcnt")]
+#[allow(clippy::too_many_arguments)]
+unsafe fn fq_dp_step_avx2(
+    vp: &[f32],
+    vp_base: usize,
+    rcap: i32,
+    pshift: &[i16],
+    pd: &[f32],
+    np: i32,
+    r_lim: i32,
+    vc: &mut [f32],
+) {
+    fq_dp_step_impl(vp, vp_base, rcap, pshift, pd, np, r_lim, vc)
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx512f,avx512bw,avx512vl,bmi1,bmi2")]
+#[allow(clippy::too_many_arguments)]
+unsafe fn fq_dp_step_avx512(
+    vp: &[f32],
+    vp_base: usize,
+    rcap: i32,
+    pshift: &[i16],
+    pd: &[f32],
+    np: i32,
+    r_lim: i32,
+    vc: &mut [f32],
+) {
+    fq_dp_step_impl(vp, vp_base, rcap, pshift, pd, np, r_lim, vc)
+}
+
+#[inline(always)]
+#[allow(clippy::too_many_arguments)]
+fn fq_dp_step_impl(
+    vp: &[f32],
+    vp_base: usize,
     _rcap: i32,
     pshift: &[i16],
     pd: &[f32],
@@ -1291,17 +1532,18 @@ pub fn fq_dp_step(
     r_lim: i32,
     vc: &mut [f32],
 ) {
-    for r in 0..=r_lim {
-        vc[r as usize] = FQ_BIG;
-    }
+    vc[..=(r_lim as usize)].fill(FQ_BIG);
     for j in 0..np {
         let s0 = pshift[j as usize] as i32;
         let r_lo = if s0 < 0 { -s0 } else { 0 };
         let d0 = pd[j as usize];
-        for r in r_lo..=r_lim {
-            let v0 = d0 + vp[(vp_base as i32 + r + s0) as usize];
-            if v0 < vc[r as usize] {
-                vc[r as usize] = v0;
+        let src_lo = (vp_base as i32 + r_lo + s0) as usize;
+        let src = &vp[src_lo..src_lo + (r_lim - r_lo + 1) as usize];
+        let dst = &mut vc[(r_lo as usize)..=(r_lim as usize)];
+        for (dst_r, &src_r) in dst.iter_mut().zip(src) {
+            let v0 = d0 + src_r;
+            if v0 < *dst_r {
+                *dst_r = v0;
             }
         }
     }
@@ -1695,7 +1937,7 @@ mod tests {
         st.count = 2;
         st.p.endval = 1.0;
         st.l2_last = -10.0;
-        st.q = vec![*frame_with_curve(), *frame_with_curve()];
+        st.q = vec![frame_with_curve(), frame_with_curve()];
         // resv_max 512 bits -> R=64 bytes, r0=32.
         let budget = fq_plan(&mut st, 256, 512);
         assert_eq!(st.r0, 32);

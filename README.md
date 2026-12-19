@@ -98,7 +98,7 @@ Two engines sit behind the same API; the default is unchanged.
   rusty's 5.8 dB** (48k: 5.8 vs 7.6; 96k: 2.4 vs 3.5) — roughly
   1.35–1.4× the bitrate in spectral-error terms. CBR only,
   44.1/48 kHz, ≤ 160 kbps per channel; out-of-range requests throw.
-  Slower (~11–22× realtime on the test VM, still far above realtime
+  Slower (~15–35× realtime on the test VM, still far above realtime
   for clips) and writes **no tag frame** (the stream starts with
   audio, like lamejs; encoder delay 576, see `encoder.encoderDelay`).
   The port is byte-identical to the C reference built without

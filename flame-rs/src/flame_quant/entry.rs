@@ -1769,6 +1769,20 @@ pub fn fq_finalize_frame(
     f.built = 1;
 }
 
+/// Take a ring frame out for analysis/solve, swapping the spare
+/// into its slot. C keeps `fq_frame *` pointers into the ring;
+/// boxing makes the take/put-back O(1) instead of a ~550 KB move.
+fn take_frame(st: &mut FqState, idx: usize) -> Box<FqFrame> {
+    let spare = st.spare.take().unwrap_or_default();
+    std::mem::replace(&mut st.q[idx], spare)
+}
+
+/// Put a taken frame back into its ring slot; the spare that was
+/// holding the slot becomes the new spare.
+fn put_frame(st: &mut FqState, idx: usize, f: Box<FqFrame>) {
+    st.spare = Some(std::mem::replace(&mut st.q[idx], f));
+}
+
 /// Port of `flame_cbr_frame()` (flame_quant.h:14483-14774): the
 /// entry point quantize.c calls once per frame. Lazily creates
 /// the lookahead state, analyses the new frame into the queue
@@ -1793,7 +1807,7 @@ pub fn flame_cbr_frame(gfc: &mut LameInternalFlags, ratio: &[[IiiPsyRatio; 2]; 2
             10.0f64.powf(0.1 * st.p.side_mask as f64) as f32
         };
         st.cap = Max(st.p.lookahead, 0) + 1;
-        st.q = (0..st.cap).map(|_| FqFrame::default()).collect();
+        st.q = (0..st.cap).map(|_| Box::<FqFrame>::default()).collect();
         st.stereo_env = -1.0f32;
         st.rdoq_b_ratio = 0.96f32;
         st.est_b_ratio = 1.00f32;
@@ -1815,7 +1829,7 @@ pub fn flame_cbr_frame(gfc: &mut LameInternalFlags, ratio: &[[IiiPsyRatio; 2]; 2
 
     // analyse the new frame into the queue
     let new_idx = ((st.head + st.count) % st.cap) as usize;
-    let mut f = std::mem::take(&mut st.q[new_idx]);
+    let mut f = take_frame(&mut st, new_idx);
     f.mode_ext = gfc.ov_enc.mode_ext;
     f.padding = gfc.ov_enc.padding;
     f.hyst_done = 0;
@@ -1950,11 +1964,11 @@ pub fn flame_cbr_frame(gfc: &mut LameInternalFlags, ratio: &[[IiiPsyRatio; 2]; 2
                     let p2_idx = ((st.head + st.count - 2) % st.cap) as usize;
                     let p1_idx = ((st.head + st.count - 1) % st.cap) as usize;
                     if st.q[p2_idx].built == 0 {
-                        let mut fp2 = std::mem::take(&mut st.q[p2_idx]);
-                        let fp1 = std::mem::take(&mut st.q[p1_idx]);
+                        let mut fp2 = take_frame(&mut st, p2_idx);
+                        let fp1 = take_frame(&mut st, p1_idx);
                         fq_finalize_frame(gfc, &mut st, &mut fp2, Some(&fp1), Some(&f));
-                        st.q[p1_idx] = fp1;
-                        st.q[p2_idx] = fp2;
+                        put_frame(&mut st, p1_idx, fp1);
+                        put_frame(&mut st, p2_idx, fp2);
                     }
                 }
             } else {
@@ -1964,15 +1978,15 @@ pub fn flame_cbr_frame(gfc: &mut LameInternalFlags, ratio: &[[IiiPsyRatio; 2]; 2
                     -1
                 };
                 if prev_idx >= 0 && st.q[prev_idx as usize].built == 0 {
-                    let mut fprev = std::mem::take(&mut st.q[prev_idx as usize]);
+                    let mut fprev = take_frame(&mut st, prev_idx as usize);
                     fq_finalize_frame(gfc, &mut st, &mut fprev, Some(&f), None);
-                    st.q[prev_idx as usize] = fprev;
+                    put_frame(&mut st, prev_idx as usize, fprev);
                 }
                 if st.cap <= 1 {
                     fq_finalize_frame(gfc, &mut st, &mut f, None, None);
                 }
             }
-            st.q[new_idx] = f;
+            put_frame(&mut st, new_idx, f);
             st.count += 1;
         } else {
             fq_analyze_units(gfc, &mut st, &mut f, &use_ratio, use_mext);
@@ -1990,7 +2004,7 @@ pub fn flame_cbr_frame(gfc: &mut LameInternalFlags, ratio: &[[IiiPsyRatio; 2]; 2
             );
             st.l2_center = l2c;
             f.built = 1;
-            st.q[new_idx] = f;
+            put_frame(&mut st, new_idx, f);
             st.count += 1;
         }
     }
@@ -2003,24 +2017,26 @@ pub fn flame_cbr_frame(gfc: &mut LameInternalFlags, ratio: &[[IiiPsyRatio; 2]; 2
 
     // write the oldest frame
     let head_idx = st.head as usize;
-    let mut f = std::mem::take(&mut st.q[head_idx]);
+    let mut f = take_frame(&mut st, head_idx);
     if f.built == 0 {
+        let n1_idx = ((st.head + 1) % st.cap) as usize;
+        let n2_idx = ((st.head + 2) % st.cap) as usize;
         let fn1 = if st.count >= 2 {
-            Some(std::mem::take(&mut st.q[((st.head + 1) % st.cap) as usize]))
+            Some(take_frame(&mut st, n1_idx))
         } else {
             None
         };
         let fn2 = if st.count >= 3 {
-            Some(std::mem::take(&mut st.q[((st.head + 2) % st.cap) as usize]))
+            Some(take_frame(&mut st, n2_idx))
         } else {
             None
         };
-        fq_finalize_frame(gfc, &mut st, &mut f, fn1.as_ref(), fn2.as_ref());
+        fq_finalize_frame(gfc, &mut st, &mut f, fn1.as_deref(), fn2.as_deref());
         if let Some(fn1) = fn1 {
-            st.q[((st.head + 1) % st.cap) as usize] = fn1;
+            put_frame(&mut st, n1_idx, fn1);
         }
         if let Some(fn2) = fn2 {
-            st.q[((st.head + 2) % st.cap) as usize] = fn2;
+            put_frame(&mut st, n2_idx, fn2);
         }
     }
     if f.hyst_done == 0 {
@@ -2074,9 +2090,9 @@ pub fn flame_cbr_frame(gfc: &mut LameInternalFlags, ratio: &[[IiiPsyRatio; 2]; 2
     // fq_plan reads the head frame from the queue (C: f points
     // into st->q); put the taken frame back for the plan, then
     // take it out again for the solve.
-    st.q[head_idx] = f;
+    put_frame(&mut st, head_idx, f);
     let budget = fq_plan(&mut st, gfc.sv_enc.ResvSize, gfc.sv_enc.ResvMax);
-    f = std::mem::take(&mut st.q[head_idx]);
+    f = take_frame(&mut st, head_idx);
     let mut bits;
     {
         let previous_est = st.est_b_ratio;
@@ -2241,7 +2257,7 @@ pub fn flame_cbr_frame(gfc: &mut LameInternalFlags, ratio: &[[IiiPsyRatio; 2]; 2
     st.sumBits += bits as f64;
     st.sumBudget += f.mean_bits as f64;
     st.nout += 1;
-    st.q[head_idx] = f;
+    put_frame(&mut st, head_idx, f);
     st.head = (st.head + 1) % st.cap;
     st.count -= 1;
     ResvFrameEnd(gfc, mean_bits);

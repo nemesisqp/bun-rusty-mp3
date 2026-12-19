@@ -617,6 +617,13 @@ pub fn fq_build(
     }
 
     let high_prof = fq_high_profile(gfc);
+    // Band scratch, reused across bands (C stack arrays are
+    // uninitialized; every read is within the band width and
+    // preceded by a write this band, so reuse is exact and avoids
+    // re-zeroing 3 x 576 elements per band).
+    let mut ax = [0.0f32; SAMPLES_PER_GRANULE];
+    let mut ix0 = [0i32; SAMPLES_PER_GRANULE];
+    let mut ix2 = [0i32; SAMPLES_PER_GRANULE];
     for b in 0..u.nb {
         let bu = b as usize;
         let start = u.start[bu] as usize;
@@ -686,9 +693,6 @@ pub fn fq_build(
         let sqrt_en_b: f32;
         let h_scale = u.hole_scale;
         let h_floor = u.hole_floor;
-        let mut ax = [0.0f32; SAMPLES_PER_GRANULE];
-        let mut ix0 = [0i32; SAMPLES_PER_GRANULE];
-        let mut ix2 = [0i32; SAMPLES_PER_GRANULE];
         let mut extra = 0i32;
         let has_pen_b: bool;
         let mut s0: i32;

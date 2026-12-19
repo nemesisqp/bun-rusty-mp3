@@ -32,6 +32,7 @@ use crate::tables::{ht, t32l, t33l};
 use crate::types::{FlameParams, Max, Min, FLOAT, SAMPLES_PER_GRANULE};
 
 /// Port of `fq_fast_log2f()` (flame_quant.h:2350-2368).
+#[inline]
 pub fn fq_fast_log2f(x: f32) -> f32 {
     let u = x.to_bits();
     let u2 = u.wrapping_add(0x004a_fb0d);
@@ -49,6 +50,7 @@ pub fn fq_fast_log2f(x: f32) -> f32 {
 }
 
 /// Port of `fq_fast_exp2f()` (flame_quant.h:2370-2387).
+#[inline]
 pub fn fq_fast_exp2f(x: f32) -> f32 {
     if x < -126.0f32 {
         return 0.0f32;
@@ -66,6 +68,7 @@ pub fn fq_fast_exp2f(x: f32) -> f32 {
 }
 
 /// Port of `fq_fast_powf()` (flame_quant.h:2389-2395).
+#[inline]
 pub fn fq_fast_powf(x: f32, p: f32) -> f32 {
     if x <= 0.0f32 {
         return 0.0f32;
@@ -75,6 +78,7 @@ pub fn fq_fast_powf(x: f32, p: f32) -> f32 {
 
 /// Port of `fq_dist_fast()` (flame_quant.h:2397-2407):
 /// division-free band distortion `wxa * (noise * inv_xmin) ^ pe`.
+#[inline]
 pub fn fq_dist_fast(p: f32, p_hi: f32, wxa: f32, noise: f32, inv_xmin: f32) -> f32 {
     if noise <= 0.0f32 {
         return 0.0f32;
@@ -87,6 +91,7 @@ pub fn fq_dist_fast(p: f32, p_hi: f32, wxa: f32, noise: f32, inv_xmin: f32) -> f
 /// Port of `fq_hole_pen_fast()` (flame_quant.h:2409-2432):
 /// division-free hole penalty with exact saturation early-out
 /// (`eq <= en * hole_floor` -> `kn`).
+#[inline]
 pub fn fq_hole_pen_fast(
     kn: f32,
     hole_p: f32,
@@ -145,12 +150,122 @@ pub fn fq_batch_dist_pen(
     d_out: &mut [f32],
     p_out: &mut [f32],
 ) {
+    // Runtime SIMD dispatch (see simd_tier): the per-entry
+    // distortion/penalty polynomials auto-vectorize; each entry's
+    // arithmetic is unchanged, so output bytes are identical.
+    #[cfg(target_arch = "x86_64")]
+    match super::simd_tier() {
+        // SAFETY: tier checked the required features.
+        2 => unsafe {
+            return fq_batch_dist_pen_avx512(
+                cnt, n_in, eq_in, p_base, p_hi_u, wxa, inv_xmin, has_pen, kn_b, hole_p, h_scale,
+                h_floor, en, inv_en, high_prof, sqrt_en, env_beta, d_out, p_out,
+            );
+        },
+        1 => unsafe {
+            return fq_batch_dist_pen_avx2(
+                cnt, n_in, eq_in, p_base, p_hi_u, wxa, inv_xmin, has_pen, kn_b, hole_p, h_scale,
+                h_floor, en, inv_en, high_prof, sqrt_en, env_beta, d_out, p_out,
+            );
+        },
+        _ => {}
+    }
+    fq_batch_dist_pen_impl(
+        cnt, n_in, eq_in, p_base, p_hi_u, wxa, inv_xmin, has_pen, kn_b, hole_p, h_scale, h_floor,
+        en, inv_en, high_prof, sqrt_en, env_beta, d_out, p_out,
+    )
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,bmi1,bmi2,lzcnt,popcnt")]
+unsafe fn fq_batch_dist_pen_avx2(
+    cnt: i32,
+    n_in: &[f32],
+    eq_in: &[f32],
+    p_base: f32,
+    p_hi_u: f32,
+    wxa: f32,
+    inv_xmin: f32,
+    has_pen: i32,
+    kn_b: f32,
+    hole_p: f32,
+    h_scale: f32,
+    h_floor: f32,
+    en: f32,
+    inv_en: f32,
+    high_prof: i32,
+    sqrt_en: f32,
+    env_beta: f32,
+    d_out: &mut [f32],
+    p_out: &mut [f32],
+) {
+    fq_batch_dist_pen_impl(
+        cnt, n_in, eq_in, p_base, p_hi_u, wxa, inv_xmin, has_pen, kn_b, hole_p, h_scale, h_floor,
+        en, inv_en, high_prof, sqrt_en, env_beta, d_out, p_out,
+    )
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx512f,avx512bw,avx512vl,bmi1,bmi2")]
+unsafe fn fq_batch_dist_pen_avx512(
+    cnt: i32,
+    n_in: &[f32],
+    eq_in: &[f32],
+    p_base: f32,
+    p_hi_u: f32,
+    wxa: f32,
+    inv_xmin: f32,
+    has_pen: i32,
+    kn_b: f32,
+    hole_p: f32,
+    h_scale: f32,
+    h_floor: f32,
+    en: f32,
+    inv_en: f32,
+    high_prof: i32,
+    sqrt_en: f32,
+    env_beta: f32,
+    d_out: &mut [f32],
+    p_out: &mut [f32],
+) {
+    fq_batch_dist_pen_impl(
+        cnt, n_in, eq_in, p_base, p_hi_u, wxa, inv_xmin, has_pen, kn_b, hole_p, h_scale, h_floor,
+        en, inv_en, high_prof, sqrt_en, env_beta, d_out, p_out,
+    )
+}
+
+#[inline(always)]
+fn fq_batch_dist_pen_impl(
+    cnt: i32,
+    n_in: &[f32],
+    eq_in: &[f32],
+    p_base: f32,
+    p_hi_u: f32,
+    wxa: f32,
+    inv_xmin: f32,
+    has_pen: i32,
+    kn_b: f32,
+    hole_p: f32,
+    h_scale: f32,
+    h_floor: f32,
+    en: f32,
+    inv_en: f32,
+    high_prof: i32,
+    sqrt_en: f32,
+    env_beta: f32,
+    d_out: &mut [f32],
+    p_out: &mut [f32],
+) {
     let use_env = env_beta > 0.0f32 && en > 0.0f32;
-    for j in 0..cnt {
-        let j = j as usize;
-        let mut nv = n_in[j];
+    let cnt = cnt as usize;
+    let rows = n_in[..cnt]
+        .iter()
+        .zip(&eq_in[..cnt])
+        .zip(&mut d_out[..cnt])
+        .zip(&mut p_out[..cnt]);
+    for (((&n_v, &eqv), d_slot), p_slot) in rows {
+        let mut nv = n_v;
         if use_env {
-            let eqv = eq_in[j];
             let d = sqrt_en - Max(0.0f32, eqv).sqrt();
             let mut n_env = d * d * if eqv > en { 2.5f32 } else { 1.0f32 };
             if high_prof != 0 && d > 0.0f32 {
@@ -158,9 +273,9 @@ pub fn fq_batch_dist_pen(
             }
             nv = (1.0f32 - env_beta) * nv + env_beta * n_env;
         }
-        d_out[j] = fq_dist_fast(p_base, p_hi_u, wxa, nv, inv_xmin);
-        p_out[j] = if has_pen != 0 {
-            fq_hole_pen_fast(kn_b, hole_p, h_scale, h_floor, eq_in[j], en, inv_en)
+        *d_slot = fq_dist_fast(p_base, p_hi_u, wxa, nv, inv_xmin);
+        *p_slot = if has_pen != 0 {
+            fq_hole_pen_fast(kn_b, hole_p, h_scale, h_floor, eqv, en, inv_en)
         } else {
             0.0f32
         };
@@ -313,18 +428,26 @@ pub fn fq_quant_noise_fits(
     let adj = &*adj43;
     let pow_ = &*pow43;
     let _ = mxp;
-    let mut i = 0i32;
+    // Chunked iterators over exact-length slices: same arithmetic
+    // and accumulation order as the C unrolled loops, but the
+    // compiler can drop per-element bounds checks.
+    let n = n as usize;
+    let xp = &xp[..n];
+    let ax = &ax[..n];
+    let ix = &mut ix[..n];
     let mut mx = 0i32;
     let mut noise0 = 0.0f32;
     let mut noise1 = 0.0f32;
     let mut eq0 = 0.0f32;
     let mut eq1 = 0.0f32;
-    while i + 3 < n {
-        let i0 = i as usize;
-        let x0 = xp[i0] * istep;
-        let x1 = xp[i0 + 1] * istep;
-        let x2 = xp[i0 + 2] * istep;
-        let x3 = xp[i0 + 3] * istep;
+    let mut xp_chunks = xp.chunks_exact(4);
+    let mut ax_chunks = ax.chunks_exact(4);
+    let mut ix_chunks = ix.chunks_exact_mut(4);
+    for ((xc, ac), ic) in (&mut xp_chunks).zip(&mut ax_chunks).zip(&mut ix_chunks) {
+        let x0 = xc[0] * istep;
+        let x1 = xc[1] * istep;
+        let x2 = xc[2] * istep;
+        let x3 = xc[3] * istep;
         let q0 = (x0 + adj[x0 as i32 as usize]) as i32;
         let q1 = (x1 + adj[x1 as i32 as usize]) as i32;
         let q2 = (x2 + adj[x2 as i32 as usize]) as i32;
@@ -333,14 +456,14 @@ pub fn fq_quant_noise_fits(
         let qv1 = pow_[q1 as usize] * step;
         let qv2 = pow_[q2 as usize] * step;
         let qv3 = pow_[q3 as usize] * step;
-        let t0 = ax[i0] - qv0;
-        let t1 = ax[i0 + 1] - qv1;
-        let t2 = ax[i0 + 2] - qv2;
-        let t3 = ax[i0 + 3] - qv3;
-        ix[i0] = q0;
-        ix[i0 + 1] = q1;
-        ix[i0 + 2] = q2;
-        ix[i0 + 3] = q3;
+        let t0 = ac[0] - qv0;
+        let t1 = ac[1] - qv1;
+        let t2 = ac[2] - qv2;
+        let t3 = ac[3] - qv3;
+        ic[0] = q0;
+        ic[1] = q1;
+        ic[2] = q2;
+        ic[3] = q3;
         mx = if q0 > mx { q0 } else { mx };
         mx = if q1 > mx { q1 } else { mx };
         mx = if q2 > mx { q2 } else { mx };
@@ -349,20 +472,22 @@ pub fn fq_quant_noise_fits(
         noise1 += t1 * t1 + t3 * t3;
         eq0 += qv0 * qv0 + qv2 * qv2;
         eq1 += qv1 * qv1 + qv3 * qv3;
-        i += 4;
     }
-    while i + 1 < n {
-        let i0 = i as usize;
-        let x0 = xp[i0] * istep;
-        let x1 = xp[i0 + 1] * istep;
+    let xp = xp_chunks.remainder();
+    let ax = ax_chunks.remainder();
+    let ix = ix_chunks.into_remainder();
+    let mut i = 0usize;
+    while i + 1 < xp.len() {
+        let x0 = xp[i] * istep;
+        let x1 = xp[i + 1] * istep;
         let q0 = (x0 + adj[x0 as i32 as usize]) as i32;
         let q1 = (x1 + adj[x1 as i32 as usize]) as i32;
         let qv0 = pow_[q0 as usize] * step;
         let qv1 = pow_[q1 as usize] * step;
-        let t0 = ax[i0] - qv0;
-        let t1 = ax[i0 + 1] - qv1;
-        ix[i0] = q0;
-        ix[i0 + 1] = q1;
+        let t0 = ax[i] - qv0;
+        let t1 = ax[i + 1] - qv1;
+        ix[i] = q0;
+        ix[i + 1] = q1;
         mx = if q0 > mx { q0 } else { mx };
         mx = if q1 > mx { q1 } else { mx };
         noise0 += t0 * t0;
@@ -371,13 +496,12 @@ pub fn fq_quant_noise_fits(
         eq1 += qv1 * qv1;
         i += 2;
     }
-    if i < n {
-        let i0 = i as usize;
-        let x0 = xp[i0] * istep;
+    if i < xp.len() {
+        let x0 = xp[i] * istep;
         let q0 = (x0 + adj[x0 as i32 as usize]) as i32;
         let qv0 = pow_[q0 as usize] * step;
-        let t0 = ax[i0] - qv0;
-        ix[i0] = q0;
+        let t0 = ax[i] - qv0;
+        ix[i] = q0;
         mx = if q0 > mx { q0 } else { mx };
         noise0 += t0 * t0;
         eq0 += qv0 * qv0;
