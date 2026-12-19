@@ -77,6 +77,30 @@ used.
 | --- | --- |
 | `vbr: true` or `vbr: <0-9>` | VBR mode instead of CBR (LAME-style `-q:a` quality index, 0 best … 9 smallest) |
 | `vbrQuality: <0-9>` | VBR quality index (default 2 when `vbr: true`) |
+| `engine: 'rusty' \| 'flame' \| 'auto'` | Encoder engine (default `'rusty'`). See below |
+
+### Encoder engines
+
+Two engines sit behind the same API; the default is unchanged.
+
+- **`rusty`** (default) — `rusty_mp3`. All sample rates, CBR + VBR,
+  fast (130–245× realtime on our test VM), Xing/Info tag frame.
+- **`flame`** — [FLAME](https://github.com/marcoarment/flame),
+  Forecast's modifications to LAME for podcast audio, ported to Rust
+  in `flame-rs/` (vendored, LGPL-2.0-or-later). A reservoir-lookahead
+  RDO quantizer that is markedly better at low CBR bitrates: on real
+  TTS voice, log-spectral distance at 64 kbps mono is **3.9 dB vs
+  rusty's 5.8 dB** (48k: 5.8 vs 7.6; 96k: 2.4 vs 3.5) — roughly
+  1.35–1.4× the bitrate in spectral-error terms. CBR only,
+  44.1/48 kHz, ≤ 160 kbps per channel; out-of-range requests throw.
+  Slower (~11–22× realtime on the test VM, still far above realtime
+  for clips) and writes **no tag frame** (the stream starts with
+  audio, like lamejs; encoder delay 576, see `encoder.encoderDelay`).
+  The port is byte-identical to the C reference built without
+  fast-math/SIMD dispatch on a 25-case golden corpus
+  (`flame-rs/tests/golden/`).
+- **`auto`** — flame inside its range, rusty outside it.
+  `encoder.engine` reports which one is actually running.
 
 One instance = one stream; after `flush()` it is done.
 
@@ -127,7 +151,7 @@ Encoding after `flush()` throws.
 
 ### Gapless / delay
 
-The encoder writes a LAME-style Info/Xing tag frame first, recording
+The `rusty` encoder writes a LAME-style Info/Xing tag frame first, recording
 encoder delay **528** and the end padding, so tag-aware players
 (ffmpeg included) decode the stream to exactly the input's length.
 The bundled `Mp3Decoder` skips the tag frame, so a round trip lines
@@ -228,6 +252,10 @@ Sync only — no threadsafe functions or async work. See
 - **@breezystack/lamejs** — the API mirrored. Original `lamejs` by
   **Alex Zhukov**, fork maintained by **breezygideon**, LGPL-3.0. A
   pure-JavaScript port of **LAME** (lame.sourceforge.io).
+- **FLAME** — the optional `flame` engine: **Marco Arment**'s
+  (Forecast/Overcast) modifications to **LAME**, ported to Rust in
+  `flame-rs/`. FLAME and LAME are LGPL-2.0-or-later
+  (<https://github.com/marcoarment/flame>).
 - **napi-rs** — the Node-API bindings framework that makes the native
   layer possible.
 
@@ -235,6 +263,10 @@ Sync only — no threadsafe functions or async work. See
 
 - This binding: **MIT** (see `LICENSE`).
 - The codec it wraps (`rusty_mp3`): **Apache-2.0**.
+- The optional `flame` engine (`flame-rs/`, a port of FLAME/LAME):
+  **LGPL-2.0-or-later** (see `flame-rs/COPYING`). It is statically
+  linked into the native binary, so distributing a build that
+  includes it carries LGPL obligations for that component.
 - The API it mirrors (`@breezystack/lamejs`): **LGPL-3.0**; the LAME
   code it ports is LGPL. MP3's patents expired in 2017, so the format
   itself is royalty-free.

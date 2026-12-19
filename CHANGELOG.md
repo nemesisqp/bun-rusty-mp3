@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- **New encoder engine: `flame`.** `new Mp3Encoder(ch, rate, kbps,
+  { engine: 'flame' })` encodes with FLAME (Forecast's LAME
+  modifications) ported to Rust in the vendored `flame-rs/` crate
+  (LGPL-2.0-or-later; the binding itself stays MIT). Higher quality
+  at low CBR bitrates (real TTS voice LSD at 64k mono: 3.9 vs
+  5.8 dB); CBR only, 44.1/48 kHz, <= 160 kbps/channel, no tag frame,
+  encoder delay 576. `{ engine: 'auto' }` picks flame in range and
+  rusty outside it; `encoder.engine` reports the running engine.
+  Default remains `rusty` — existing callers are unchanged.
+  The port is byte-identical to the scalar no-fast-math C reference
+  on all 25 golden cases plus 8 extra configurations
+  (`flame-rs/tests/golden/`). 51 JS tests (43 existing + 8 flame).
+
 ## 0.1.3 — 2026-12-13
 
 - **rusty_mp3 1.2.2 → 1.2.5** (exact pin). Upstream since 1.2.2:

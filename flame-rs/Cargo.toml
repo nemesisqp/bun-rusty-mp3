@@ -1,0 +1,19 @@
+[package]
+name = "flame-rs"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+description = "Pure-Rust port of FLAME (Forecast's modifications to the LAME MP3 encoder), CBR encode path"
+license = "LGPL-2.0-or-later"
+authors = ["Muse"]
+readme = "README.md"
+
+[lib]
+name = "flame_rs"
+path = "src/lib.rs"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true

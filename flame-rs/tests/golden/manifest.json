@@ -1,0 +1,183 @@
+{
+  "reference": "FLAME C build, marcoarment/flame @1a4f065, gcc x86_64, --cbr",
+  "full": [
+    {
+      "signal": "speech-mono",
+      "kbps": 48,
+      "bytes": 103758,
+      "sha256": "016d666f115703b89ce4a7a2dc6bd29fe858785727c4fd0905a85f25b1208061",
+      "scalar_sha256": "76f4c5d1449f4f4858c3cdc28b72c1f35b4bf6796e878787a3a71e6c49d69d73"
+    },
+    {
+      "signal": "speech-mono",
+      "kbps": 64,
+      "bytes": 138552,
+      "sha256": "36cddd403b59fb088af325eac805406b26a68c80bdc8830b8255c9a73dc4ae51",
+      "scalar_sha256": "a65384361a3a173dc5fbdfa1a29a7a0c277a63602ad969624edea62fcc2f5005"
+    },
+    {
+      "signal": "speech-mono",
+      "kbps": 80,
+      "bytes": 173192,
+      "sha256": "32c2089b94e086b03bb25f5d4fa8327db4fe783afbd68088acd389d6999729cd",
+      "scalar_sha256": "c5423417fc08d531254f3f2e0988aa17d2484497a76de9ee5f079af0bbefd665"
+    },
+    {
+      "signal": "speech-mono",
+      "kbps": 96,
+      "bytes": 207830,
+      "sha256": "674237fb17123c8e2f254e69e4348b84434ea8d30d13679de174fcdf79684bd7",
+      "scalar_sha256": "52dd5861d7462c4693d749922105f181db2ab5db9c61189b426446750928e907"
+    },
+    {
+      "signal": "speech-mono",
+      "kbps": 128,
+      "bytes": 277106,
+      "sha256": "ebb9b1b1e03daa734f93ef08f72c82d767f4b34a607ac9f231c2bba1a02fc2c4",
+      "scalar_sha256": "47e4e663721528f86c97c0571255a80796b3c81acf5abda603e8eb64c84162d5"
+    },
+    {
+      "signal": "korva-voice-mono",
+      "kbps": 48,
+      "bytes": 198269,
+      "sha256": "97404c8b321d86c5b901b63384fa45aa3fbb47b82ab8ce446e5154525c140d61",
+      "scalar_sha256": "414403074d7e23a05957d3616f54c32934d7c9b0d8438e530bc694b63a0b9cbc"
+    },
+    {
+      "signal": "korva-voice-mono",
+      "kbps": 64,
+      "bytes": 264567,
+      "sha256": "dae4fd567bcbd19475fc432e670b05a7f6aa1dc63e520071d90bfa9867e1b0be",
+      "scalar_sha256": "72da9d62d0771c76223e4eaae03de2123350b852ec2dd4249142fd62b8f44336"
+    },
+    {
+      "signal": "korva-voice-mono",
+      "kbps": 80,
+      "bytes": 330710,
+      "sha256": "a0039fae3085f0a2e11fa56d9dae68d601dc247cdb179f61106805b7020f0d43",
+      "scalar_sha256": "57263f423c1df3ca7b6328c3daa9ac5ef886d917bf89de82abbac0078ceba7a0"
+    },
+    {
+      "signal": "korva-voice-mono",
+      "kbps": 96,
+      "bytes": 396852,
+      "sha256": "f8c645fe74249e7542d3f8d96b9ac5f5c100dd560b4bc84eec46204b915f3fa4",
+      "scalar_sha256": "2de5345ac508a6a38d034b083541661b02bfacc27d0986366bc7c8a0fc59c169"
+    },
+    {
+      "signal": "korva-voice-mono",
+      "kbps": 128,
+      "bytes": 529135,
+      "sha256": "d395ccd5a218a5589f69610045828ad62fa7d3a8c86cc454b0e1d6a51ee69028",
+      "scalar_sha256": "9e152a05e556e916c49361ec0f6d98a01fec73a1e244a7f31f48954886ec8750"
+    },
+    {
+      "signal": "podcast-stereo",
+      "kbps": 64,
+      "bytes": 138552,
+      "sha256": "6f8e1d8112ee6e56f75ebf8c57bb0e6b7db153e599d8d845e39b0a4f5f484edf",
+      "scalar_sha256": "32c6525ae9a91f3776becb00bbef5d823a1a3ab9d15c253543e693dd38ad4e4d"
+    },
+    {
+      "signal": "podcast-stereo",
+      "kbps": 80,
+      "bytes": 173192,
+      "sha256": "c145d0d8b04cc945b2cea3a2ff9a10bd3fa16dc3269b377c62c9ffce7a697645",
+      "scalar_sha256": "d3adf423bb51cc6e9330d2cfba03e516835fafb1c43910cc0c008aec4d47d37b"
+    },
+    {
+      "signal": "podcast-stereo",
+      "kbps": 96,
+      "bytes": 207830,
+      "sha256": "d6330248e3d65a6d92e27c141e2d382338fb056d475338d3d02ee1930514837d",
+      "scalar_sha256": "416fba0605c33747f07a1850b5f20907a1395c62ee500409fdf6b34125727c4c"
+    },
+    {
+      "signal": "podcast-stereo",
+      "kbps": 128,
+      "bytes": 277106,
+      "sha256": "ed73f84f4c7f0b81026be645c429fc9ecc337ec9be48bed3db3a2ed5c05c403c",
+      "scalar_sha256": "f3fc25f544f72645daf159b14c1a6ca00f26344f9fa736d66f011a52ad84f78d"
+    },
+    {
+      "signal": "chirp-noise-stereo",
+      "kbps": 64,
+      "bytes": 80456,
+      "sha256": "9c042add9048d035384bfb99e60824e6c2d216347b9a0de2e81fa98b9964081f",
+      "scalar_sha256": "1b656e922a081461de9dd56c36c218cc0ad57fc0e40175e09d961696b5c705de"
+    },
+    {
+      "signal": "chirp-noise-stereo",
+      "kbps": 96,
+      "bytes": 120685,
+      "sha256": "b8271335c03d8f16264a7647f47427d4e1965ba7cfa98316e01dda52892b21f2",
+      "scalar_sha256": "af2850e89ffb22bb70a42d731d779f44ef759ca8810593ee819433c2e2d807d7"
+    },
+    {
+      "signal": "chirp-noise-stereo",
+      "kbps": 128,
+      "bytes": 160913,
+      "sha256": "1cbb7a1000ea4a7b67eb4799988016ddf70c8e7170bf6dcade20b594364d37f6",
+      "scalar_sha256": "be7d197df4f75e5a21e98e937a132c0e978b8657e5473b1b520249510cd280c5"
+    }
+  ],
+  "excerpt": [
+    {
+      "signal": "speech-mono",
+      "kbps": 64,
+      "bytes": 16508,
+      "sha256": "b9c53a5e8551de99bcb4ea8a016803fd3b6080e8aa52847a54e2b9a5df107efc",
+      "scalar_sha256": "c92a14f261a82d5426c25cb08c1e019a237a6e515311b9e2728fca35b2494465"
+    },
+    {
+      "signal": "speech-mono",
+      "kbps": 96,
+      "bytes": 24764,
+      "sha256": "e7d28c8dcc7890c6ef4100df59ef6d97449007b2c4a22dc0c2a85eb0f052e0f6",
+      "scalar_sha256": "a30b9f93d12487ba6f2287714770d54a0bf6bc84b8e628d0101378a193d7b4e7"
+    },
+    {
+      "signal": "korva-voice-mono",
+      "kbps": 64,
+      "bytes": 16508,
+      "sha256": "7f294b56c09d77350b261da5e609e0ffa68a4a0df21eeca8fd4ff99326fb3440",
+      "scalar_sha256": "952b41f579fcc886cbc54e762e31911f7dcb389c3f71254adc8ba2c72861ce6f"
+    },
+    {
+      "signal": "korva-voice-mono",
+      "kbps": 96,
+      "bytes": 24764,
+      "sha256": "91a511399e43cf981c3d6cabac96d43d40a79601059936a7e2104e6701cca8e7",
+      "scalar_sha256": "c5473100a7e18f10bfef5447f13c52454938ce32cd86159212d41bc465dae656"
+    },
+    {
+      "signal": "podcast-stereo",
+      "kbps": 64,
+      "bytes": 16508,
+      "sha256": "98ddf0934c46bd4eeffb206c19296079550d9a8c94ae5446573ea67c73aedf0d",
+      "scalar_sha256": "a9f85a262ec99aa9b4c4f80f91958df1356b96d958fab5a93bf1f324cd7f18d3"
+    },
+    {
+      "signal": "podcast-stereo",
+      "kbps": 96,
+      "bytes": 24764,
+      "sha256": "0bf258ef9a234e80c11eb05408bb0013546b6b54768dc9fb734b3fd848497582",
+      "scalar_sha256": "ae74229a141ad8bcfd7e71538bddf27fadadde062ecea4b4ef9a272f7fdbc0e7"
+    },
+    {
+      "signal": "chirp-noise-stereo",
+      "kbps": 64,
+      "bytes": 16508,
+      "sha256": "ddfb998e008328429fefae80913d00c9e59e089b7e8e5bbbb4cb5a410215ba6d",
+      "scalar_sha256": "78dcb2bf0e4640d011271900713ddbb0bb0816ceedfdbf6436be03b81d049a9a"
+    },
+    {
+      "signal": "chirp-noise-stereo",
+      "kbps": 96,
+      "bytes": 24764,
+      "sha256": "c2a6fe3cd99757ffa7e6a83d7093262392c31b4fb8cb26521a0fb37d3c16f1b9",
+      "scalar_sha256": "98a3ef699d13d00f2525d41ae69edd9566ebed956d0900894364c10ccd612f3f"
+    }
+  ],
+  "reference_note": "sha256 = C CLI build (-O3 -ffast-math + LAME SSE dispatch); scalar_sha256 = C scalar build (-O2 -fno-fast-math -ffp-contract=off, no vector routines) and flame-rs output, byte-identical on all 25 cases. C-vs-C across those flags diverges in most frames (FP-sensitive RDO solver), so scalar_sha256 is the port parity gate."
+}

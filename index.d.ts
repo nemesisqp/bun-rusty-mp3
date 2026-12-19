@@ -17,6 +17,15 @@ export interface Mp3EncoderOptions {
   vbr?: boolean | number;
   /** VBR quality index 0 (best) .. 9 (smallest). Default 2 when `vbr: true`. */
   vbrQuality?: number;
+  /**
+   * Encoder engine. `'rusty'` (default) is rusty_mp3. `'flame'` is
+   * FLAME (Forecast's LAME modifications, ported to Rust in
+   * flame-rs/; LGPL-2.0-or-later): higher quality at low CBR
+   * bitrates, CBR only, 44.1/48 kHz, <= 160 kbps per channel,
+   * no Xing/LAME tag frame, encoder delay 576. `'auto'` uses
+   * flame inside that range and rusty outside it.
+   */
+  engine?: 'rusty' | 'flame' | 'auto';
 }
 
 export interface DecodedMp3 {
@@ -58,6 +67,8 @@ export declare class Mp3Encoder {
   readonly bitrateKbps: number;
   /** Samples per MP3 frame for this stream (1152 MPEG-1, 576 MPEG-2/2.5). */
   readonly samplesPerFrame: number;
+  /** Encoder engine actually running: 'rusty' or 'flame'. */
+  readonly engine: 'rusty' | 'flame';
   /** Encoder delay in samples per channel (528). */
   readonly encoderDelay: number;
   /** Decoder delay in samples per channel (529). */
