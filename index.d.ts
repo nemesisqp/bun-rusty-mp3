@@ -23,7 +23,8 @@ export interface Mp3EncoderOptions {
    * flame-rs/; LGPL-2.0-or-later): higher quality at low CBR
    * bitrates, CBR only, 44.1/48 kHz, <= 160 kbps per channel,
    * no Xing/LAME tag frame, encoder delay 576. `'auto'` uses
-   * flame inside that range and rusty outside it.
+   * flame inside that range and rusty outside it. The flame engine
+   * is a separate native module, loaded lazily on first use.
    */
   engine?: 'rusty' | 'flame' | 'auto';
 }

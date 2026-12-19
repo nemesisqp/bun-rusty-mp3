@@ -26,13 +26,14 @@ export declare class NativeMp3 {
    * recover the original alignment.
    */
   encoderDelay(): number
-  /**
-   * The engine this instance runs: `"rusty"` or `"flame"`
-   * (`"auto"` resolves to one of these at construction).
-   */
-  engine(): string
   /** Decoder delay in samples per channel (529). */
   decoderDelay(): number
+  /**
+   * The engine this instance runs. The FLAME engine lives in a
+   * separate dynamically-loaded module (`flame-binding/`); this
+   * binding is always `rusty`.
+   */
+  engine(): string
   isFinished(): boolean
   /**
    * Push one chunk of s16le PCM and return every complete MP3 packet
@@ -115,13 +116,6 @@ export interface Mp3Options {
    * target-average-bitrate the crate's `vbr_quality` expects.
    */
   vbrQualityIndex?: number
-  /**
-   * Encoder engine: `"rusty"` (default), `"flame"`, or `"auto"`.
-   * `flame` is CBR-only at 44.1/48 kHz, <= 160 kbps/channel, and
-   * rejects out-of-range requests; `auto` uses `flame` inside
-   * that range and `rusty` outside it.
-   */
-  engine?: string
 }
 
 /** Samples per MP3 frame for a sample rate (1152 MPEG-1, 576 MPEG-2/2.5). */

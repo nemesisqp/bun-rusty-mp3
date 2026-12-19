@@ -146,7 +146,9 @@ jobs:
       - name: Place each .node in its platform package dir
         run: |
           for f in artifacts/*.node; do
-            triple=$(basename "$f" | sed 's/^bun-rusty-mp3\.//; s/\.node$//')
+            # Both modules ship in the platform package: the main
+            # binary and the lazily-loaded FLAME engine module.
+            triple=$(basename "$f" | sed 's/^bun-rusty-mp3-flame\.//; s/^bun-rusty-mp3\.//; s/\.node$//')
             cp "$f" "npm/$triple/"
             echo "$triple <- $f"
           done

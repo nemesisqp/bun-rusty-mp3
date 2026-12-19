@@ -1,0 +1,27 @@
+[package]
+name = "bun-rusty-mp3-flame"
+version = "0.1.3"
+edition = "2021"
+description = "FLAME encoder engine for @ndqp/bun-rusty-mp3, dynamically loaded on demand"
+license = "LGPL-2.0-or-later"
+authors = ["Muse"]
+rust-version = "1.85"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+napi = { version = "3", default-features = false, features = ["napi8"] }
+napi-derive = "3"
+# The FLAME port itself (LGPL-2.0-or-later, vendored in ../flame-rs).
+flame-rs = { path = "../flame-rs" }
+
+[build-dependencies]
+napi-build = "2"
+
+[profile.release]
+# Portable prebuilts, same rule as the main binding: no target-cpu=native.
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true

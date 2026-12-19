@@ -9,5 +9,5 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export RUSTFLAGS="-C target-cpu=native"
-npx napi build --platform --release --js binding.js --dts lib/binding.d.ts
+bash scripts/build.sh
 echo "Built (native CPU): bun-rusty-mp3.$(node -e "console.log(require('./lib/loader.js').candidateTriples()[0])").node"

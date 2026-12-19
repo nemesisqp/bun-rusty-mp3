@@ -35,13 +35,9 @@
 //! * `Mp3Decoder::next_frame()` returns `DecodedAudio { sample_rate,
 //!   channels, samples: Vec<f32> }` — interleaved f32 in [-1, 1], NOT i16.
 //!
-//! Two encoder engines sit behind one registry (`EncoderEngine`):
-//! `rusty` (default, `rusty_mp3`, unchanged behavior) and `flame`
-//! (the vendored `flame-rs` crate: Forecast's FLAME modifications to
-//! LAME, ported to Rust; LGPL-2.0-or-later). `auto` picks `flame`
-//! inside its operating range (CBR, 44.1/48 kHz, <= 160 kbps/channel)
-//! and `rusty` outside it. Adding an engine is one enum variant plus
-//! one construction arm; existing callers are untouched.
+//! This binding contains only the `rusty` engine. The optional
+//! `flame` engine (LGPL) is a separate native module built from
+//! `flame-binding/` and loaded lazily by the JS wrapper.
 
 use napi::bindgen_prelude::{Buffer, BufferSlice};
 use napi::{Error as NapiError, Result, Status};
@@ -49,15 +45,6 @@ use napi_derive::napi;
 use rusty_mp3::{
     encode::lametag::{DECODER_DELAY, ENCODER_DELAY},
     encoder_header, vbr_quality_index, Error as Mp3Error, Mp3Decoder, Mp3Encoder, Mp3EncoderConfig,
-};
-
-use flame_rs::api::{LameT, VbrMode};
-use flame_rs::lame::{
-    lame_close, lame_encode_buffer, lame_encode_flush, lame_init, lame_init_params,
-};
-use flame_rs::set_get::{
-    lame_get_brate, lame_get_encoder_delay, lame_set_VBR, lame_set_bWriteVbrTag, lame_set_brate,
-    lame_set_in_samplerate, lame_set_num_channels,
 };
 
 /// The nine MPEG Layer III sample rates (Hz). Anything else is rejected
@@ -119,11 +106,6 @@ pub struct Mp3Options {
     /// for CBR. Mapped through `rusty_mp3::vbr_quality_index` to the
     /// target-average-bitrate the crate's `vbr_quality` expects.
     pub vbr_quality_index: Option<f64>,
-    /// Encoder engine: `"rusty"` (default), `"flame"`, or `"auto"`.
-    /// `flame` is CBR-only at 44.1/48 kHz, <= 160 kbps/channel, and
-    /// rejects out-of-range requests; `auto` uses `flame` inside
-    /// that range and `rusty` outside it.
-    pub engine: Option<String>,
 }
 
 /// Decoded MP3, as one JS object: `pcm` is s16le bytes by default, or
@@ -135,183 +117,11 @@ pub struct DecodedPcm {
     pub pcm: Buffer,
 }
 
-/// Which encoder engine an instance runs. The registry: adding an
-/// engine is one variant here plus one construction arm in
-/// `NativeMp3::new`.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum EngineKind {
-    Rusty,
-    Flame,
-}
-
-impl EngineKind {
-    fn name(self) -> &'static str {
-        match self {
-            EngineKind::Rusty => "rusty",
-            EngineKind::Flame => "flame",
-        }
-    }
-
-    /// FLAME's operating range: CBR at 44.1/48 kHz, at most
-    /// 160 kbps per channel (its quantizer's design range).
-    fn flame_in_range(channels: u32, sample_rate: u32, bitrate_kbps: u32, vbr: bool) -> bool {
-        !vbr && (sample_rate == 44100 || sample_rate == 48000)
-            && bitrate_kbps <= 160 * channels
-            && bitrate_kbps >= 32
-    }
-}
-
-/// The FLAME engine: a `flame-rs` (LAME+FLAME port) encoder instance.
-///
-/// No Xing/LAME tag frame is written (`bWriteVbrTag = 0`): the tag
-/// carries stream totals only known at flush, and this API hands
-/// packets to JS as they are produced, so a reserved tag frame could
-/// never be patched. Audio frames are identical either way; the
-/// stream simply starts with audio, like lamejs output. Encoder
-/// delay is LAME's 576 samples/channel.
-struct FlameEncoder {
-    gfp: LameT,
-    channels: u16,
-    /// Reused output scratch for `lame_encode_buffer`/`flush`.
-    out_scratch: Vec<u8>,
-    /// Reused s16 conversion scratches (the C API takes `&[i16]`).
-    left_scratch: Vec<i16>,
-    right_scratch: Vec<i16>,
-}
-
-impl FlameEncoder {
-    fn new(channels: u32, sample_rate: u32, bitrate_kbps: u32) -> Result<(Self, u32, u32)> {
-        let mut gfp = lame_init();
-        let g = match gfp.as_deref_mut() {
-            Some(g) => g,
-            None => return Err(bad_arg("flame: lame_init failed")),
-        };
-        lame_set_num_channels(g, channels as i32);
-        lame_set_in_samplerate(g, sample_rate as i32);
-        lame_set_brate(g, bitrate_kbps as i32);
-        lame_set_VBR(g, VbrMode::vbr_off);
-        lame_set_bWriteVbrTag(g, 0);
-        if lame_init_params(g) != 0 {
-            return Err(bad_arg(&format!(
-                "flame: unsupported configuration ({channels} ch, {sample_rate} Hz, {bitrate_kbps} kbps)"
-            )));
-        }
-        let brate = lame_get_brate(g) as u32;
-        let delay = lame_get_encoder_delay(g) as u32;
-        Ok((
-            Self {
-                gfp,
-                channels: channels as u16,
-                out_scratch: vec![0; 1 << 16],
-                left_scratch: Vec::new(),
-                right_scratch: Vec::new(),
-            },
-            brate,
-            delay,
-        ))
-    }
-
-    fn encode(&mut self, left: &[i16], right: &[i16], out: &mut Vec<u8>) -> Result<()> {
-        // Worst case output for one chunk: input bytes at the highest
-        // CBR rate plus lookahead drain. Grow the scratch to fit.
-        let need = left.len() * 2 + (1 << 16);
-        if self.out_scratch.len() < need {
-            self.out_scratch.resize(need, 0);
-        }
-        let g = match self.gfp.as_deref_mut() {
-            Some(g) => g,
-            None => return Err(bad_arg("flame: encoder already closed")),
-        };
-        let out_len = self.out_scratch.len() as i32;
-        let written = lame_encode_buffer(
-            g,
-            left,
-            right,
-            left.len() as i32,
-            &mut self.out_scratch,
-            out_len,
-        );
-        if written < 0 {
-            return Err(bad_arg(&format!("flame: encode failed ({written})")));
-        }
-        out.extend_from_slice(&self.out_scratch[..written as usize]);
-        Ok(())
-    }
-
-    /// Encode s16le PCM bytes (mono: `right` ignored; stereo with
-    /// `right == None`: `left` is interleaved).
-    fn encode_s16le(&mut self, left: &[u8], right: Option<&[u8]>, out: &mut Vec<u8>) -> Result<()> {
-        if self.channels == 1 {
-            fill_i16(&mut self.left_scratch, left);
-            // Mono: LAME reads only the left channel.
-            let l = std::mem::take(&mut self.left_scratch);
-            let result = self.encode(&l, &[], out);
-            self.left_scratch = l;
-            return result;
-        }
-        match right {
-            Some(r) => {
-                fill_i16(&mut self.left_scratch, left);
-                fill_i16(&mut self.right_scratch, r);
-            }
-            None => {
-                let frames = left.len() / 4;
-                self.left_scratch.resize(frames, 0);
-                self.right_scratch.resize(frames, 0);
-                for i in 0..frames {
-                    self.left_scratch[i] = i16::from_le_bytes([left[4 * i], left[4 * i + 1]]);
-                    self.right_scratch[i] = i16::from_le_bytes([left[4 * i + 2], left[4 * i + 3]]);
-                }
-            }
-        }
-        // Take the scratches out so `encode` can borrow self mutably.
-        let l = std::mem::take(&mut self.left_scratch);
-        let r = std::mem::take(&mut self.right_scratch);
-        let result = self.encode(&l, &r, out);
-        self.left_scratch = l;
-        self.right_scratch = r;
-        result
-    }
-
-    fn flush(&mut self, out: &mut Vec<u8>) -> Result<()> {
-        loop {
-            let g = match self.gfp.as_deref_mut() {
-                Some(g) => g,
-                None => return Err(bad_arg("flame: encoder already closed")),
-            };
-            let out_len = self.out_scratch.len() as i32;
-            let written = lame_encode_flush(g, &mut self.out_scratch, out_len);
-            if written < 0 {
-                return Err(bad_arg(&format!("flame: flush failed ({written})")));
-            }
-            if written == 0 {
-                break;
-            }
-            out.extend_from_slice(&self.out_scratch[..written as usize]);
-        }
-        Ok(())
-    }
-}
-
-impl Drop for FlameEncoder {
-    fn drop(&mut self) {
-        lame_close(&mut self.gfp);
-    }
-}
-
-/// One running encoder engine (the registry's value type).
-enum EncoderEngine {
-    Rusty(Box<Mp3Encoder>),
-    Flame(Box<FlameEncoder>),
-}
-
 /// One native encoder. The JS `Mp3Encoder` (lamejs shape) is a thin
 /// wrapper over this struct.
 #[napi]
 pub struct NativeMp3 {
-    engine: EncoderEngine,
-    kind: EngineKind,
-    encoder_delay: u32,
+    encoder: Mp3Encoder,
     channels: u16,
     sample_rate: u32,
     /// Bitrate after `rusty_mp3`'s snapping to the nearest legal Layer
@@ -353,77 +163,26 @@ impl NativeMp3 {
             }
             None => None,
         };
-        // Engine registry: resolve the requested engine name to a
-        // concrete engine. Default stays `rusty` — no silent change
-        // for existing callers.
-        let flame_ok = EngineKind::flame_in_range(
-            opts.channels,
-            opts.sample_rate,
-            opts.bitrate_kbps,
-            vbr_quality.is_some(),
-        );
-        let kind = match opts.engine.as_deref() {
-            None | Some("rusty") => EngineKind::Rusty,
-            Some("flame") => {
-                if !flame_ok {
-                    return Err(bad_arg(
-                        "engine 'flame' requires CBR at 44100 or 48000 Hz and at most 160 kbps per channel (32-320 kbps total); use engine 'auto' to fall back outside that range",
-                    ));
-                }
-                EngineKind::Flame
-            }
-            Some("auto") => {
-                if flame_ok {
-                    EngineKind::Flame
-                } else {
-                    EngineKind::Rusty
-                }
-            }
-            Some(other) => {
-                return Err(bad_arg(&format!(
-                    "unknown engine '{other}': expected 'rusty', 'flame' or 'auto'"
-                )));
-            }
-        };
-        let (engine, bitrate_kbps, encoder_delay) = match kind {
-            EngineKind::Rusty => {
-                // Validates the rate and gives us the snapped bitrate
-                // up front, so `bitrate_kbps()` reports what the
-                // stream actually uses.
-                let header =
-                    encoder_header(opts.sample_rate, opts.channels as u16, opts.bitrate_kbps)
-                        .map_err(map_err)?;
-                let encoder = Mp3Encoder::new(Mp3EncoderConfig {
-                    bitrate_kbps: opts.bitrate_kbps,
-                    vbr_quality,
-                });
-                (
-                    EncoderEngine::Rusty(Box::new(encoder)),
-                    header.bitrate_kbps,
-                    ENCODER_DELAY as u32,
-                )
-            }
-            EngineKind::Flame => {
-                let (flame, brate, delay) =
-                    FlameEncoder::new(opts.channels, opts.sample_rate, opts.bitrate_kbps)?;
-                (EncoderEngine::Flame(Box::new(flame)), brate, delay)
-            }
-        };
+        // Validates the rate and gives us the snapped bitrate up front,
+        // so `bitrate_kbps()` reports what the stream actually uses.
+        let header = encoder_header(opts.sample_rate, opts.channels as u16, opts.bitrate_kbps)
+            .map_err(map_err)?;
+        let encoder = Mp3Encoder::new(Mp3EncoderConfig {
+            bitrate_kbps: opts.bitrate_kbps,
+            vbr_quality,
+        });
         Ok(Self {
-            engine,
-            kind,
-            encoder_delay,
+            encoder,
             channels: opts.channels as u16,
             sample_rate: opts.sample_rate,
-            bitrate_kbps,
+            bitrate_kbps: header.bitrate_kbps,
             finished: false,
             interleave_scratch: Vec::new(),
             drain_scratch: Vec::new(),
         })
     }
 
-    /// Push one PCM chunk; append every MP3 byte it produces to `out`.
-    fn push_pcm(&mut self, left: &[u8], right: Option<&[u8]>, out: &mut Vec<u8>) -> Result<()> {
+    fn push_pcm(&mut self, left: &[u8], right: Option<&[u8]>) -> Result<()> {
         if self.finished {
             return Err(bad_arg(
                 "cannot encode after flush(): this Mp3Encoder is finished",
@@ -432,84 +191,74 @@ impl NativeMp3 {
         if left.len() % 2 != 0 {
             return Err(bad_arg("PCM byte length must be even (s16le samples)"));
         }
-        if self.channels == 2 {
-            if let Some(r) = right {
-                if r.len() != left.len() {
-                    return Err(bad_arg(&format!(
-                        "left and right must have the same length: got {} and {} bytes",
-                        left.len(),
-                        r.len()
-                    )));
-                }
-                if r.len() % 2 != 0 {
-                    return Err(bad_arg("PCM byte length must be even (s16le samples)"));
-                }
-            }
-        }
         let rate = self.sample_rate;
-        match &mut self.engine {
-            EncoderEngine::Rusty(encoder) => {
-                if self.channels == 1 {
-                    // Zero-copy: s16le bytes straight into the encoder.
-                    // A `right` buffer for mono is ignored (lamejs sets
-                    // right = left for mono; the wrapper does this).
-                    encoder.push_pcm_s16le(left, 1, rate).map_err(map_err)?;
-                } else {
-                    match right {
-                        // No `right` for stereo: `left` is already
-                        // interleaved s16le (encodeInterleaved path).
-                        None => encoder.push_pcm_s16le(left, 2, rate).map_err(map_err)?,
-                        Some(r) => {
-                            let n = left.len() / 2;
-                            if self.interleave_scratch.len() < n * 2 {
-                                self.interleave_scratch.resize(n * 2, 0);
-                            }
-                            interleave_s16le(left, r, &mut self.interleave_scratch[..n * 2]);
-                            encoder
-                                .push_pcm_s16(&self.interleave_scratch[..n * 2], 2, rate)
-                                .map_err(map_err)?;
-                        }
-                    }
-                }
-                drain_rusty(encoder, out)
+        if self.channels == 1 {
+            // Zero-copy: the s16le bytes go straight into the encoder.
+            // A `right` buffer passed for a mono encoder is ignored
+            // (lamejs sets right = left for mono; the wrapper does this).
+            self.encoder
+                .push_pcm_s16le(left, 1, rate)
+                .map_err(map_err)?;
+            return Ok(());
+        }
+        let right = match right {
+            Some(r) => r,
+            // No `right` for stereo means `left` is already interleaved
+            // s16le (the `encodeInterleaved` fast path) — zero-copy.
+            None => {
+                self.encoder
+                    .push_pcm_s16le(left, 2, rate)
+                    .map_err(map_err)?;
+                return Ok(());
             }
-            EncoderEngine::Flame(flame) => flame.encode_s16le(left, right, out),
+        };
+        if right.len() != left.len() {
+            return Err(bad_arg(&format!(
+                "left and right must have the same length: got {} and {} bytes",
+                left.len(),
+                right.len()
+            )));
         }
+        if right.len() % 2 != 0 {
+            return Err(bad_arg("PCM byte length must be even (s16le samples)"));
+        }
+        let n = left.len() / 2;
+        if self.interleave_scratch.len() < n * 2 {
+            self.interleave_scratch.resize(n * 2, 0);
+        }
+        interleave_s16le(left, right, &mut self.interleave_scratch[..n * 2]);
+        self.encoder
+            .push_pcm_s16(&self.interleave_scratch[..n * 2], 2, rate)
+            .map_err(map_err)?;
+        Ok(())
     }
 
-    /// End of input; append every remaining MP3 byte to `out`.
-    fn finish_into(&mut self, out: &mut Vec<u8>) -> Result<()> {
-        match &mut self.engine {
-            EncoderEngine::Rusty(encoder) => {
-                encoder.finish();
-                drain_rusty(encoder, out)
+    /// Drain every packet currently available into a fresh `Vec`.
+    /// `Again` / `Eof` end the drain; any other error is real.
+    fn drain_packets(&mut self) -> Result<Vec<u8>> {
+        let mut out = Vec::new();
+        loop {
+            match self.encoder.next_packet() {
+                Ok(packet) => out.extend_from_slice(&packet),
+                Err(e) if is_again_or_eof(&e) => break,
+                Err(e) => return Err(map_err(e)),
             }
-            EncoderEngine::Flame(flame) => flame.flush(out),
         }
+        Ok(out)
     }
-}
 
-/// Drain every packet currently available from a rusty encoder.
-/// `Again` / `Eof` end the drain; any other error is real.
-fn drain_rusty(encoder: &mut Mp3Encoder, out: &mut Vec<u8>) -> Result<()> {
-    loop {
-        match encoder.next_packet() {
-            Ok(packet) => out.extend_from_slice(&packet),
-            Err(e) if is_again_or_eof(&e) => break,
-            Err(e) => return Err(map_err(e)),
+    /// Drain every packet currently available into the reused scratch.
+    fn drain_to_scratch(&mut self) -> Result<()> {
+        self.drain_scratch.clear();
+        loop {
+            match self.encoder.next_packet() {
+                Ok(packet) => self.drain_scratch.extend_from_slice(&packet),
+                Err(e) if is_again_or_eof(&e) => break,
+                Err(e) => return Err(map_err(e)),
+            }
         }
+        Ok(())
     }
-    Ok(())
-}
-
-/// Convert s16le bytes into a reused i16 scratch.
-fn fill_i16(scratch: &mut Vec<i16>, bytes: &[u8]) {
-    scratch.clear();
-    scratch.extend(
-        bytes
-            .chunks_exact(2)
-            .map(|c| i16::from_le_bytes([c[0], c[1]])),
-    );
 }
 
 #[napi]
@@ -541,20 +290,21 @@ impl NativeMp3 {
     /// recover the original alignment.
     #[napi]
     pub fn encoder_delay(&self) -> u32 {
-        self.encoder_delay
-    }
-
-    /// The engine this instance runs: `"rusty"` or `"flame"`
-    /// (`"auto"` resolves to one of these at construction).
-    #[napi]
-    pub fn engine(&self) -> String {
-        self.kind.name().to_string()
+        ENCODER_DELAY as u32
     }
 
     /// Decoder delay in samples per channel (529).
     #[napi]
     pub fn decoder_delay(&self) -> u32 {
         DECODER_DELAY as u32
+    }
+
+    /// The engine this instance runs. The FLAME engine lives in a
+    /// separate dynamically-loaded module (`flame-binding/`); this
+    /// binding is always `rusty`.
+    #[napi]
+    pub fn engine(&self) -> String {
+        "rusty".to_string()
     }
 
     #[napi]
@@ -570,9 +320,8 @@ impl NativeMp3 {
     #[napi]
     pub fn encode(&mut self, left: BufferSlice, right: Option<BufferSlice>) -> Result<Buffer> {
         let right_ref = right.as_deref();
-        let mut out = Vec::new();
-        self.push_pcm(&left, right_ref, &mut out)?;
-        Ok(Buffer::from(out))
+        self.push_pcm(&left, right_ref)?;
+        Ok(Buffer::from(self.drain_packets()?))
     }
 
     /// Encode into a caller-provided output buffer. Returns bytes
@@ -587,11 +336,8 @@ impl NativeMp3 {
         mut out: BufferSlice,
     ) -> Result<u32> {
         let right_ref = right.as_deref();
-        self.drain_scratch.clear();
-        let mut scratch = std::mem::take(&mut self.drain_scratch);
-        let result = self.push_pcm(&left, right_ref, &mut scratch);
-        self.drain_scratch = scratch;
-        result?;
+        self.push_pcm(&left, right_ref)?;
+        self.drain_to_scratch()?;
         if self.drain_scratch.len() > out.len() {
             return Err(bad_arg(&format!(
                 "output buffer too small: need {} bytes for this chunk's MP3 packets, got {}",
@@ -612,10 +358,9 @@ impl NativeMp3 {
         if self.finished {
             return Ok(Buffer::from(vec![]));
         }
+        self.encoder.finish();
         self.finished = true;
-        let mut out = Vec::new();
-        self.finish_into(&mut out)?;
-        Ok(Buffer::from(out))
+        Ok(Buffer::from(self.drain_packets()?))
     }
 
     /// `flush()` into a caller-provided output buffer. Returns bytes
@@ -625,12 +370,9 @@ impl NativeMp3 {
         if self.finished {
             return Ok(0);
         }
+        self.encoder.finish();
         self.finished = true;
-        self.drain_scratch.clear();
-        let mut scratch = std::mem::take(&mut self.drain_scratch);
-        let result = self.finish_into(&mut scratch);
-        self.drain_scratch = scratch;
-        result?;
+        self.drain_to_scratch()?;
         if self.drain_scratch.len() > out.len() {
             return Err(bad_arg(&format!(
                 "output buffer too small: need {} bytes for the flushed MP3 tail, got {}",

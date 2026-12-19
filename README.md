@@ -87,7 +87,12 @@ Two engines sit behind the same API; the default is unchanged.
   fast (130–245× realtime on our test VM), Xing/Info tag frame.
 - **`flame`** — [FLAME](https://github.com/marcoarment/flame),
   Forecast's modifications to LAME for podcast audio, ported to Rust
-  in `flame-rs/` (vendored, LGPL-2.0-or-later). A reservoir-lookahead
+  in `flame-rs/` (vendored, LGPL-2.0-or-later). It ships as a
+  **separate native module** (`bun-rusty-mp3-flame.<triple>.node`,
+  built from `flame-binding/`) that is loaded lazily only when this
+  engine is selected — the main binary contains no FLAME code and
+  stays MIT/Apache; delete the flame file and the rusty engine
+  keeps working. A reservoir-lookahead
   RDO quantizer that is markedly better at low CBR bitrates: on real
   TTS voice, log-spectral distance at 64 kbps mono is **3.9 dB vs
   rusty's 5.8 dB** (48k: 5.8 vs 7.6; 96k: 2.4 vs 3.5) — roughly
@@ -264,9 +269,10 @@ Sync only — no threadsafe functions or async work. See
 - This binding: **MIT** (see `LICENSE`).
 - The codec it wraps (`rusty_mp3`): **Apache-2.0**.
 - The optional `flame` engine (`flame-rs/`, a port of FLAME/LAME):
-  **LGPL-2.0-or-later** (see `flame-rs/COPYING`). It is statically
-  linked into the native binary, so distributing a build that
-  includes it carries LGPL obligations for that component.
+  **LGPL-2.0-or-later** (see `flame-rs/COPYING`). It is a separate
+  dynamically-loaded native module, so the main library's licence
+  is unaffected; the flame module itself can be replaced with a
+  build from modified `flame-rs` source.
 - The API it mirrors (`@breezystack/lamejs`): **LGPL-3.0**; the LAME
   code it ports is LGPL. MP3's patents expired in 2017, so the format
   itself is royalty-free.
