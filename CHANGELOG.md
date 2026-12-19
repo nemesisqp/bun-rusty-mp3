@@ -7,11 +7,11 @@
   modifications) ported to Rust in the vendored `flame-rs/` crate
   (LGPL-2.0-or-later; the binding itself stays MIT). It ships as a
   separate native module (`bun-rusty-mp3-flame.<triple>.node`) loaded
-  lazily only when selected — the main binary contains no FLAME code. Higher quality
+  lazily only when selected — the main binary contains no FLAME code.
+  No automatic engine selection: the default flow is unchanged. Higher quality
   at low CBR bitrates (real TTS voice LSD at 64k mono: 3.9 vs
   5.8 dB); CBR only, 44.1/48 kHz, <= 160 kbps/channel, no tag frame,
-  encoder delay 576. `{ engine: 'auto' }` picks flame in range and
-  rusty outside it; `encoder.engine` reports the running engine.
+  encoder delay 576. `encoder.engine` reports the running engine.
   Default remains `rusty` — existing callers are unchanged.
   The port is byte-identical to the scalar no-fast-math C reference
   on all 25 golden cases plus 8 extra configurations

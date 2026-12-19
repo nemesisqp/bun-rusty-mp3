@@ -1,6 +1,6 @@
 'use strict';
 
-// FLAME engine (`engine: 'flame' | 'auto'`): selection, validation,
+// FLAME engine (`engine: 'flame'`, opt-in only): selection, validation,
 // stream structure, determinism, round-trip. Byte parity of the
 // flame-rs port against the C reference is covered by the golden
 // corpus in flame-rs/tests/golden/ (25/25 byte-identical vs the
@@ -74,12 +74,10 @@ test('flame engine: short input still flushes a valid stream', () => {
   assert.ok(frames.length >= 1);
 });
 
-test('auto engine picks flame in range, rusty outside', () => {
-  assert.equal(new Mp3Encoder(1, 44100, 64, { engine: 'auto' }).engine, 'flame');
-  assert.equal(new Mp3Encoder(2, 48000, 320, { engine: 'auto' }).engine, 'flame');
-  assert.equal(new Mp3Encoder(1, 22050, 64, { engine: 'auto' }).engine, 'rusty');
-  assert.equal(new Mp3Encoder(1, 44100, 192, { engine: 'auto' }).engine, 'rusty');
-  assert.equal(new Mp3Encoder(1, 44100, 64, { engine: 'auto', vbr: true }).engine, 'rusty');
+test('no automatic engine selection: flame is opt-in only', () => {
+  assert.equal(new Mp3Encoder(1, 44100, 64).engine, 'rusty');
+  assert.equal(new Mp3Encoder(2, 48000, 320).engine, 'rusty');
+  assert.throws(() => new Mp3Encoder(1, 44100, 64, { engine: 'auto' }), /unknown engine/);
 });
 
 test('flame engine rejects out-of-range requests', () => {

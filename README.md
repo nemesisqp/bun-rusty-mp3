@@ -77,7 +77,7 @@ used.
 | --- | --- |
 | `vbr: true` or `vbr: <0-9>` | VBR mode instead of CBR (LAME-style `-q:a` quality index, 0 best … 9 smallest) |
 | `vbrQuality: <0-9>` | VBR quality index (default 2 when `vbr: true`) |
-| `engine: 'rusty' \| 'flame' \| 'auto'` | Encoder engine (default `'rusty'`). See below |
+| `engine: 'rusty' \| 'flame'` | Encoder engine (default `'rusty'`, unchanged flow; flame is opt-in). See below |
 
 ### Encoder engines
 
@@ -104,8 +104,8 @@ Two engines sit behind the same API; the default is unchanged.
   The port is byte-identical to the C reference built without
   fast-math/SIMD dispatch on a 25-case golden corpus
   (`flame-rs/tests/golden/`).
-- **`auto`** — flame inside its range, rusty outside it.
-  `encoder.engine` reports which one is actually running.
+`encoder.engine` reports which engine is running. There is no
+automatic selection: flame runs only when explicitly chosen.
 
 One instance = one stream; after `flush()` it is done.
 
