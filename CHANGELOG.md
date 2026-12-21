@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 — 2026-12-21
 
 - Rebase the `rusty` engine onto rusty_mp3 1.7.0 (from 1.2.5).
   Encoder output changes at every setting (upstream 1.5.0 masking
