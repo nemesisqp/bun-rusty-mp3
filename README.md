@@ -101,9 +101,11 @@ Two engines sit behind the same API; the default is unchanged.
   Slower (~15–35× realtime on the test VM, still far above realtime
   for clips) and writes **no tag frame** (the stream starts with
   audio, like lamejs; encoder delay 576, see `encoder.encoderDelay`).
-  The port is byte-identical to the C reference built without
-  fast-math/SIMD dispatch on a 25-case golden corpus
-  (`flame-rs/tests/golden/`).
+  The Rust port is optimized (boxed lookahead ring frames, runtime
+  AVX2/AVX-512 dispatch on x86_64 with scalar fallback) and stays
+  byte-identical to the C reference built without fast-math/SIMD
+  dispatch on a 25-case golden corpus (`flame-rs/tests/golden/`),
+  on every SIMD tier.
 `encoder.engine` reports which engine is running. There is no
 automatic selection: flame runs only when explicitly chosen.
 
