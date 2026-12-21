@@ -51,8 +51,8 @@ export declare class NativeMp3 {
    */
   encodeInto(left: Buffer, right: Buffer | undefined | null, out: Buffer): number
   /**
-   * End of input: pad the tail, assemble the bit reservoir, complete
-   * the Info/Xing tag, and return every remaining packet. Idempotent
+   * End of input: pad the tail, complete the Info/Xing tag, and
+   * return every remaining packet. Idempotent
    * — a second call returns an empty `Buffer`.
    */
   flush(): Buffer

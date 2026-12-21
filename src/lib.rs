@@ -350,8 +350,8 @@ impl NativeMp3 {
         Ok(n as u32)
     }
 
-    /// End of input: pad the tail, assemble the bit reservoir, complete
-    /// the Info/Xing tag, and return every remaining packet. Idempotent
+    /// End of input: pad the tail, complete the Info/Xing tag, and
+    /// return every remaining packet. Idempotent
     /// — a second call returns an empty `Buffer`.
     #[napi]
     pub fn flush(&mut self) -> Result<Buffer> {

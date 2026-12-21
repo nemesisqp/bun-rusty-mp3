@@ -42,6 +42,12 @@ surface as JS exceptions.
 
 ## The reservoir finding (read this before "fixing" streaming)
 
+> **Update (rusty_mp3 1.6.0+, 2026-12):** upstream fixed this —
+> CBR frames are now emitted as soon as their bytes are final, so
+> `encodeBuffer()` streams at every setting and memory stays
+> bounded. The section below describes 1.2.5 and is kept as the
+> record of why the binding was shaped the way it was.
+
 `rusty_mp3` 1.2.5 has a **3R1 reservoir-RD mode, default ON for CBR
 MPEG-1 at ≤ 256 kbps**: frames are encoded during `push`, banked in
 the encoder state, and assembled into the bit-reservoir stream only at

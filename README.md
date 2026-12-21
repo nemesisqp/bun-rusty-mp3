@@ -118,14 +118,13 @@ Encode one chunk of s16 PCM. Mono: `encodeBuffer(left)`; stereo:
 for that chunk; **may legitimately be empty** while the encoder is
 filling a frame — always guard on `.length`, as with lamejs.
 
-> **Streaming note (CBR, MPEG-1, ≤ 256 kbps).** rusty_mp3's reservoir
-> mode is on by default at these settings: frames are banked and the
-> whole stream is assembled at `flush()`, so `encodeBuffer()` returns
-> empty until then. This is the crate's quality-optimal path (it closes
-> most of the gap to LAME at low bitrates — see `docs/PERFORMANCE.md`).
-> The lamejs collect-then-flush pattern works unchanged. For
-> incremental output before `flush()`, use 320 kbps, VBR, or an
-> MPEG-2/2.5 sample rate — all three stream frame by frame.
+> **Streaming note.** `encodeBuffer()` emits each frame as soon as
+> its bytes are final, at every setting (CBR, VBR, all sample
+> rates), so output streams incrementally and memory stays bounded
+> on long inputs; `flush()` returns only the tail. (Up to
+> rusty_mp3 1.2.5, CBR MPEG-1 at ≤ 256 kbps banked frames in a
+> reservoir mode and emitted nothing until `flush()` — the
+> collect-then-flush pattern still works unchanged.)
 
 ### `flush() → Buffer`
 

@@ -19,10 +19,13 @@ napi-derive = "3"
 # releases when quality improves (1.x API is stable, encoder bytes are not
 # guaranteed stable). Pin exact so a `cargo update` never silently changes
 # encoded output; bump deliberately with a re-run of the test suite + bench.
-# 1.2.5 (2026-12-05) verified byte-identical to 1.2.2 in this repo
-# (deterministic A/B probe, 6 cases, same lengths and sha256) — see
-# CHANGELOG.md 0.1.3.
-rusty_mp3 = "=1.2.5"
+# 1.7.0 (2026-12-21) rebased from 1.2.5: encoder output CHANGES (1.5.0
+# masking model + bitrate-following cutoff, 1.6.0 deterministic math,
+# CBR streams instead of banking until flush, 1.7.0 content-sized VBR).
+# Measured on the test VM vs 1.2.5: mono 64k encode 1.26x faster,
+# stereo 320k 1.38x, decode 1.09x; white-noise RMS error at 128k rose
+# 0.062 -> 0.106 (the cutoff trade), speech LSD ~unchanged.
+rusty_mp3 = "=1.7.0"
 
 [build-dependencies]
 napi-build = "2"

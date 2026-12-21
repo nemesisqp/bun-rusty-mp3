@@ -174,10 +174,9 @@ test('encodeInterleaved is byte-identical to encodeBuffer(left, right)', () => {
 });
 
 test('encodeInto / flushInto write the same bytes and report the count', () => {
-  // 320 kbps is used here because at CBR MPEG-1 <= 256 kbps rusty_mp3
-  // banks frames in its reservoir mode and emits nothing until flush()
-  // (see the reservoir test below) — encodeInto can only write what
-  // the encoder has actually emitted.
+  // 320 kbps is used here so the whole stream is emitted frame by
+  // frame with no reservoir lookahead delay — encodeInto can only
+  // write what the encoder has actually emitted.
   const pcm = sine(44100, 440, 44100);
   const enc = new Mp3Encoder(1, 44100, 320);
   const out = Buffer.alloc(100000);
@@ -194,23 +193,31 @@ test('encodeInto / flushInto write the same bytes and report the count', () => {
   assert.throws(() => enc2.encodeInto(sine(1152 * 4, 440, 44100), null, Buffer.alloc(10)), /too small/);
 });
 
-test('reservoir mode: CBR MPEG-1 at <= 256 kbps emits nothing until flush()', () => {
-  // rusty_mp3's 3R1 reservoir-RD mode is default ON for CBR MPEG-1 at
-  // <= 256 kbps: frames are banked and assembled at finish(), which is
-  // also why its quality is close to LAME at these bitrates. The
-  // lamejs collect-then-flush pattern still works unchanged — callers
-  // just must not expect incremental output before flush().
+test('streaming: CBR MPEG-1 at <= 256 kbps emits frames before flush()', () => {
+  // Up to rusty_mp3 1.2.5, CBR MPEG-1 at <= 256 kbps banked every
+  // frame in its reservoir mode and emitted nothing until flush()
+  // (memory grew with the input). Since 1.6.0 each frame is emitted
+  // as soon as its bytes are final, so encodeBuffer() streams at
+  // every setting and flush() returns only the tail. The lamejs
+  // collect-then-flush pattern works unchanged either way.
   const pcm = sine(44100, 440, 44100);
   const enc = new Mp3Encoder(1, 44100, 128);
+  const chunks = [];
   let during = 0;
   for (let i = 0; i < pcm.length; i += 1152) {
-    during += enc.encodeBuffer(pcm.subarray(i, i + 1152)).length;
+    const buf = enc.encodeBuffer(pcm.subarray(i, i + 1152));
+    during += buf.length;
+    if (buf.length > 0) chunks.push(buf);
   }
-  assert.equal(during, 0, 'CBR 128k emitted bytes before flush');
+  assert.ok(during > 10000, `CBR 128k emitted only ${during} bytes before flush`);
   const tail = enc.flush();
-  assert.ok(tail.length > 10000, `flush emitted only ${tail.length} bytes`);
-  assert.ok(tail.equals(encodeAll(1, 44100, 128, pcm)), 'flush output differs from encodeAll');
-  // ...while 320 kbps, VBR and MPEG-2/2.5 stream incrementally.
+  assert.ok(tail.length > 0 && tail.length < during, `flush tail ${tail.length} bytes`);
+  chunks.push(tail);
+  assert.ok(
+    Buffer.concat(chunks).equals(encodeAll(1, 44100, 128, pcm)),
+    'streamed output differs from encodeAll',
+  );
+  // 320 kbps, VBR and MPEG-2/2.5 stream incrementally too.
   for (const [label, mk] of [
     ['320k', () => new Mp3Encoder(1, 44100, 320)],
     ['VBR', () => new Mp3Encoder(1, 44100, 128, { vbr: 2 })],

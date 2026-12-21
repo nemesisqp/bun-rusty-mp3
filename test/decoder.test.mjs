@@ -47,14 +47,18 @@ test('decoder: decoded length is exact frames, no tag frame counted', () => {
 });
 
 test('decoder: white noise round-trip stays close', () => {
-  // White noise is the hardest MP3 signal; measured error at 128 kbps
-  // is 0.062 (lamejs is worse on the same signal at 0.124 — see the
-  // interop test), so the threshold is 0.08, not 0.05.
+  // White noise is the hardest MP3 signal. Measured error at 128 kbps
+  // is 0.106 on rusty_mp3 1.7.0 (it was 0.062 on 1.2.5; lamejs is
+  // 0.124 on the same signal — see the interop test). The increase is
+  // upstream 1.5.0's masking model plus a bitrate-following cutoff
+  // (~17 kHz at 128 kbps): waveform fidelity on full-band noise is
+  // traded for PEAQ-measured quality on real material, so the
+  // threshold is 0.12, not 0.08.
   const pcm = noise(44100 * 2);
   const mp3 = encodeAll(1, 44100, 128, pcm);
   const dec = new Mp3Decoder().decode(mp3);
   const err = rmsError(pcm, dec.samples, TOTAL_DELAY);
-  assert.ok(err < 0.08, `noise RMS error ${err}`);
+  assert.ok(err < 0.12, `noise RMS error ${err}`);
 });
 
 test('decoder: chirp round-trip stays close across the spectrum', () => {
@@ -77,17 +81,29 @@ test('decoder: stereo round-trip keeps both channels', () => {
     dl[i] = dec.samples[(TOTAL_DELAY + i) * 2];
     dr[i] = dec.samples[(TOTAL_DELAY + i) * 2 + 1];
   }
-  assert.ok(rmsError(left, dl) < 0.01, 'stereo left RMS error');
+  // Left is a clean sine, but at 128 kbps stereo the encoder codes
+  // mid/side (rusty_mp3 >= 1.5.0 judges M/S by both speakers), so
+  // some of the right channel's noise lands in the left waveform:
+  // measured left error 0.052 on 1.7.0 (was < 0.01 on 1.2.5, which
+  // coded L/R here). At 256 kbps there are bits to keep the sine
+  // clean again (0.003, asserted below).
+  assert.ok(rmsError(left, dl) < 0.065, 'stereo left RMS error');
   // The noise channel gets 64 kbps of the shared 128 kbps stereo
-  // budget: measured error 0.171, the same as lamejs (0.176) and the
-  // same as mono noise at 64 kbps (0.173) — a bitrate effect, not a
-  // stereo bug. At 256 kbps (128 kbps/channel) it drops to ~0.06.
+  // budget: measured error 0.149 on 1.7.0 (0.171 on 1.2.5, lamejs
+  // 0.176) — a bitrate effect, not a stereo bug.
   assert.ok(rmsError(right, dr) < 0.20, 'stereo right (noise) RMS error');
   const mp3hi = encodeAll(2, rate, 256, left, right);
   const dechi = new Mp3Decoder().decode(mp3hi);
+  const dlhi = new Int16Array(rate);
   const drhi = new Int16Array(rate);
-  for (let i = 0; i < rate; i++) drhi[i] = dechi.samples[(TOTAL_DELAY + i) * 2 + 1];
-  assert.ok(rmsError(right, drhi) < 0.08, 'stereo right (noise) RMS error at 256 kbps');
+  for (let i = 0; i < rate; i++) {
+    dlhi[i] = dechi.samples[(TOTAL_DELAY + i) * 2];
+    drhi[i] = dechi.samples[(TOTAL_DELAY + i) * 2 + 1];
+  }
+  assert.ok(rmsError(left, dlhi) < 0.01, 'stereo left RMS error at 256 kbps');
+  // 0.092 measured on 1.7.0 (was ~0.06 on 1.2.5 — same 1.5.0
+  // masking/cutoff trade as the mono noise test).
+  assert.ok(rmsError(right, drhi) < 0.11, 'stereo right (noise) RMS error at 256 kbps');
 });
 
 test('decoder: decodeFloat32 is in [-1, 1] and agrees with the i16 output', () => {

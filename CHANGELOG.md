@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- Rebase the `rusty` engine onto rusty_mp3 1.7.0 (from 1.2.5).
+  Encoder output changes at every setting (upstream 1.5.0 masking
+  model + bitrate-following cutoff, 1.6.0 deterministic
+  cross-platform math); sizes at CBR are unchanged. Faster:
+  measured on the test VM, mono 64k encode 1.26x, stereo 320k
+  1.38x, decode 1.09x vs 1.2.5. CBR now streams frames during
+  `encodeBuffer()` instead of banking everything until `flush()`
+  (bounded memory on long inputs; collect-then-flush unchanged).
+  VBR frames are sized by content (speech at q4 drops from a fixed
+  160 kbps average to ~112 mono / ~141 stereo; noise correctly
+  gets more bits). Trade-off: white-noise waveform RMS error at
+  128 kbps rises 0.062 -> 0.106 (the cutoff), still below lamejs
+  (0.124); speech log-spectral distance is ~unchanged. The `flame`
+  engine is untouched.
+
 ## 0.2.1 — 2026-12-19
 
 - Fix: the FLAME native module was missing from the published
