@@ -5,6 +5,34 @@ from a README — every number below was measured on this machine with
 `bench/bench.mjs` (encode) or the test suite (quality). Re-run them
 yourself: `bun bench/bench.mjs`, `node bench/bench.mjs`, `npm test`.
 
+## v0.3.0 (rusty_mp3 1.7.0) — 2026-12-21
+
+Current release. Rebase from 1.2.5 measured on this VM (30 s
+material, median of 3, both builds rebuilt the same way): mono 64k
+encode **1.26×**, stereo 320k **1.38×**, decode **1.09×** faster
+than 1.2.5. Output bytes change vs 1.2.5 (upstream 1.5.0
+masking/~17 kHz cutoff at 128k, 1.6.0 deterministic math + CBR
+streaming instead of banking until flush, 1.7.0 content-sized
+VBR). White-noise round-trip RMS at 128k is 0.106 (was 0.062 on
+1.2.5; lamejs 0.124).
+
+Bench (`bench/bench.mjs`, 10 s, 44.1 kHz, 128 kbps, median of 3,
+quiet VM load ~0.1–0.3):
+
+| Case | Bun 1.4.4 | Node 24.22.1 | lamejs (Bun / Node) |
+| --- | --- | --- | --- |
+| stereo, chirp + noise | 76 ms (132×) | 76 ms (132×) | 694 / 921 ms |
+| stereo, sine 440/880 Hz | 56 ms (179×) | 56 ms (179×) | 346 / 551 ms |
+| mono, sine 440 Hz | 30 ms (333×) | 28 ms (351×) | 170 / 322 ms |
+| decode, 10 s stereo | 17 ms (599×) | 15 ms (672×) | — |
+
+Speedup over lamejs: **5.7–9.1×** (Bun), **9.9–12.2×** (Node).
+
+The optional `flame` engine (since v0.2.1) encodes at ~15–35×
+realtime on this VM after its optimization pass (boxed lookahead
+ring + runtime AVX2/AVX-512 dispatch, byte-identical output);
+quality vs rusty at low CBR is in the README engine section.
+
 ## v0.1.3 (rusty_mp3 1.2.5) — 2026-12-13
 
 Same-day back-to-back re-run against 1.2.2, quiet VM (load 0.1–1.6;

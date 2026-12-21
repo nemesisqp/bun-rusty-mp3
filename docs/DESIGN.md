@@ -11,8 +11,14 @@ JS caller (lamejs API)
   └─ lib/loader.js     — prebuilt loading, ERR_BUN_RUSTY_MP3_NO_PREBUILT
   └─ binding.js        — napi-rs generated loader (do not hand-edit)
   └─ src/lib.rs        — thin napi layer over rusty_mp3
-  └─ rusty_mp3 1.2.5   — pure-Rust MP3 codec (exact pin)
+  └─ rusty_mp3 1.7.0   — pure-Rust MP3 codec (exact pin)
 ```
+
+The optional `flame` engine is a second, separate native module
+(`flame-binding/`, over the vendored `flame-rs/` LGPL crate) that
+`lib/loader.js` loads lazily only when `engine: 'flame'` is chosen;
+the main binary contains no FLAME code and stays MIT/Apache. There
+is no automatic engine selection.
 
 The JS wrapper owns all defaults, validation and the public surface;
 the native layer takes only primitives and small objects, so the N-API
@@ -37,7 +43,7 @@ surface as JS exceptions.
   caller-provided buffer — no allocation per chunk.
 - **Sync only.** No threadsafe functions, no async work, no borrowed
   slice ever crosses a thread hop. (Bun's N-API had crashes with async
-  surfaces in the past; the encoder is CPU-bound at 68–98× realtime,
+  surfaces in the past; the encoder is CPU-bound at ~130–350× realtime,
   so JS can put it in a `Worker` if it wants parallelism.)
 
 ## The reservoir finding (read this before "fixing" streaming)
@@ -103,7 +109,7 @@ errors (`Unsupported` for a bad sample rate on first push,
 
 ## Lessons carried over from bun-rusty-opus
 
-- **Pin the codec exact** (`=1.2.5`) after verifying the API against
+- **Pin the codec exact** (`=1.7.0` currently) after verifying the API against
   that version, and document why (encoder bytes may change in minor
   releases — the crate's own README says so).
 - **Never `-C target-cpu=native` in shipped builds.** The codec
@@ -120,9 +126,9 @@ errors (`Unsupported` for a bad sample rate on first push,
 - **Tests must fail loudly, never silently skip.** A missing binding
   fails the run; a stale test that probes for a removed dependency
   (the opus v2.13 lesson) is not repeated here.
-- **Honest numbers over headline numbers.** The crate claims ~120×
-  realtime encode; we report the measured 68–98× on this VM and the
-  2–8× speedup over lamejs, with method, in `docs/PERFORMANCE.md`.
+- **Honest numbers over headline numbers.** We report the measured
+  ~130–350× realtime encode on this VM and the 5.7–12.2× speedup
+  over lamejs, with method, in `docs/PERFORMANCE.md`.
 
 ## Lessons that did NOT carry over
 
