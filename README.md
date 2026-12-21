@@ -75,7 +75,7 @@ used.
 
 | Option | Meaning |
 | --- | --- |
-| `vbr: true` or `vbr: <0-9>` | VBR mode instead of CBR (LAME-style `-q:a` quality index, 0 best … 9 smallest) |
+| `vbr: true` or `vbr: <0-9>` | VBR mode instead of CBR (LAME-style `-q:a` quality index, 0 best … 9 smallest; frame size follows content) |
 | `vbrQuality: <0-9>` | VBR quality index (default 2 when `vbr: true`) |
 | `engine: 'rusty' \| 'flame'` | Encoder engine (default `'rusty'`, unchanged flow; flame is opt-in). See below |
 
@@ -84,7 +84,7 @@ used.
 Two engines sit behind the same API; the default is unchanged.
 
 - **`rusty`** (default) — `rusty_mp3`. All sample rates, CBR + VBR,
-  fast (130–245× realtime on our test VM), Xing/Info tag frame.
+  fast (~130–350× realtime on our test VM, see Benchmarks), Xing/Info tag frame.
 - **`flame`** — [FLAME](https://github.com/marcoarment/flame),
   Forecast's modifications to LAME for podcast audio, ported to Rust
   in `flame-rs/` (vendored, LGPL-2.0-or-later). It ships as a
@@ -172,53 +172,52 @@ Encode of 10 s of PCM, 44.1 kHz, 128 kbps, median of 3 runs
 (`bun bench/bench.mjs`), on this project's VM (Linux x64, shared
 1.5 CPU, portable prebuilt — no `target-cpu=native`). Your numbers
 will differ; run the bench yourself. Full method and quality numbers
-in `docs/PERFORMANCE.md`. Numbers below are **v0.1.3 / rusty_mp3
-1.2.5** (2026-12-13); the v0.1.2 / 1.2.2 and v0.1.0 / 1.0.6 numbers
-are kept in `docs/PERFORMANCE.md` for comparison.
+in `docs/PERFORMANCE.md`. Numbers below are **v0.3.0 / rusty_mp3
+1.7.0** (2026-12-21); older runs (v0.1.3 / 1.2.5 and before) are
+kept in `docs/PERFORMANCE.md` for comparison.
 
 **Bun 1.4.4**
 
 | Case | bun-rusty-mp3 | lamejs | Speedup |
 | --- | --- | --- | --- |
-| stereo, chirp + noise | 86 ms (117× realtime) | 728 ms (14×) | **8.49×** |
-| stereo, sine 440/880 Hz | 79 ms (127× realtime) | 308 ms (33×) | **3.90×** |
-| mono, sine 440 Hz | 66 ms (151× realtime) | 161 ms (62×) | **2.42×** |
-| decode, 10 s stereo | 16 ms (643× realtime) | — (no decoder) | — |
+| stereo, chirp + noise | 76 ms (132× realtime) | 694 ms (14×) | **9.14×** |
+| stereo, sine 440/880 Hz | 56 ms (179× realtime) | 346 ms (29×) | **6.18×** |
+| mono, sine 440 Hz | 30 ms (333× realtime) | 170 ms (59×) | **5.68×** |
+| decode, 10 s stereo | 17 ms (599× realtime) | — (no decoder) | — |
 
 **Node 24.22.1**
 
 | Case | bun-rusty-mp3 | lamejs | Speedup |
 | --- | --- | --- | --- |
-| stereo, chirp + noise | 88 ms (114× realtime) | 972 ms (10×) | **11.05×** |
-| stereo, sine 440/880 Hz | 77 ms (129× realtime) | 478 ms (21×) | **6.18×** |
-| mono, sine 440 Hz | 66 ms (151× realtime) | 336 ms (30×) | **5.06×** |
-| decode, 10 s stereo | 16 ms (608× realtime) | — (no decoder) | — |
+| stereo, chirp + noise | 76 ms (132× realtime) | 921 ms (11×) | **12.16×** |
+| stereo, sine 440/880 Hz | 56 ms (179× realtime) | 551 ms (18×) | **9.88×** |
+| mono, sine 440 Hz | 28 ms (351× realtime) | 322 ms (31×) | **11.31×** |
+| decode, 10 s stereo | 15 ms (672× realtime) | — (no decoder) | — |
 
 Honest caveats, read before quoting these numbers:
 
-- The speedup is **2.4–11.1×**, not the 100×+ the crate's "120× realtime"
-  figure might suggest — lamejs (pure-JS LAME) is already fast, and
-  the comparison is encode-vs-encode on the same machine. The crate's
-  120× is an absolute throughput claim (ours measures 114–151× on this
-  shared VM in the 1.2.5 run); the *relative* speedup over lamejs is
-  what matters here.
-- This run was on a quiet VM (load average 0.1–1.6), unlike the
-  heavily loaded 1.2.2 run (2.8–4.3), so the absolute ms are *not*
-  comparable to the 1.2.2 table — the comparable number is the encode
-  speedup vs the same-day 1.2.2 baseline, **1.34–1.42×** (see
-  `docs/PERFORMANCE.md`). Decode is unchanged within measurement
-  noise (10 s case: 590→643× Bun, 624→608× Node); upstream's 1.12×
-  decode claim, measured on a 60-minute stream on a dedicated core,
-  does not reproduce on this VM.
-- Speedup is smallest on pure tones (lamejs is fastest there) and
-  largest on complex signals.
-- Quality is close to lamejs, not identical: round-trip RMS error at
-  128 kbps is 0.00006 for a 440 Hz sine, 0.062 for white noise
-  (lamejs: 0.124 on the same signal). See `docs/PERFORMANCE.md`.
+- The speedup is **5.7–12.2×**, not the 100×+ an absolute
+  "× realtime" figure might suggest — lamejs (pure-JS LAME) is
+  already fast, and the comparison is encode-vs-encode on the same
+  machine. Our absolute throughput measures 132–351× realtime on
+  this shared VM; the *relative* speedup over lamejs is what
+  matters here.
+- Absolute ms move with VM load; compare speedups, not ms, across
+  runs. The 1.7.0 rebase measured 1.26× (mono 64k) to 1.38×
+  (stereo 320k) faster encode than 1.2.5, decode 1.09× (see
+  CHANGELOG).
+- Speedup is smallest on pure tones under Bun (lamejs is fastest
+  there) and largest on complex signals.
+- Quality is close to lamejs, not identical: round-trip RMS error
+  at 128 kbps is under 0.001 for a 440 Hz sine and 0.106 for white
+  noise (lamejs: 0.124 on the same signal; noise RMS was 0.062 on
+  rusty_mp3 1.2.5, before upstream's 1.5.0 masking/cutoff change).
+  See `docs/PERFORMANCE.md`.
 
 ## Tests
 
-43 JS tests + 6 Rust unit tests, run under both Node and Bun:
+51 JS tests + 6 Rust unit tests (plus 212 unit tests in the
+vendored `flame-rs/` crate), run under both Node and Bun:
 
 ```sh
 npm test        # node --test test/*.test.mjs
@@ -232,21 +231,24 @@ decode-back (own decoder *and* ffmpeg) with RMS assertions, mono and
 stereo (including L/R separation), all nine sample rates, bitrates
 64–320 + VBR, silence / DC / full-scale / noise / chirp, empty and
 tiny inputs, non-frame-multiple lengths, chunking invariance,
-determinism, `encodeInto`/`flushInto`, WavHeader, and invalid inputs.
+determinism, `encodeInto`/`flushInto`, WavHeader, invalid inputs,
+and the `flame` engine (opt-in only, range rejection, round trip).
 Tests assert measured thresholds, never silent skips — a missing
 native binding fails the run, it does not skip the codec tests.
 
 ## How it works
 
-`src/lib.rs` is a thin napi-rs layer over `rusty_mp3` 1.2.5 (exact pin —
+`src/lib.rs` is a thin napi-rs layer over `rusty_mp3` 1.7.0 (exact pin —
 the crate states encoder output may change in minor releases, so the
 pin is deliberate). Inputs arrive as zero-copy `BufferSlice` views;
 mono s16le bytes go straight into `push_pcm_s16le` with no copy.
 Stereo lamejs-style input (two separate arrays) is interleaved in Rust
 into a reused scratch buffer. Output is drained per call with
 `next_packet()`; `encodeInto`/`flushInto` write into caller buffers.
-Sync only — no threadsafe functions or async work. See
-`docs/DESIGN.md`.
+Sync only — no threadsafe functions or async work. The optional
+`flame` engine is a second napi-rs module (`flame-binding/`) over
+the vendored `flame-rs/` crate, loaded lazily by `lib/loader.js`
+only when selected. See `docs/DESIGN.md`.
 
 ## Credits
 
