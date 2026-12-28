@@ -172,40 +172,42 @@ Encode of 10 s of PCM, 44.1 kHz, 128 kbps, median of 3 runs
 (`bun bench/bench.mjs`), on this project's VM (Linux x64, shared
 1.5 CPU, portable prebuilt — no `target-cpu=native`). Your numbers
 will differ; run the bench yourself. Full method and quality numbers
-in `docs/PERFORMANCE.md`. Numbers below are **v0.3.0 / rusty_mp3
-1.7.0** (2026-12-21); older runs (v0.1.3 / 1.2.5 and before) are
+in `docs/PERFORMANCE.md`. Numbers below are **v0.4.0 / rusty_mp3
+1.8.1** (2026-12-28); older runs (v0.3.0 / 1.7.0 and before) are
 kept in `docs/PERFORMANCE.md` for comparison.
 
 **Bun 1.4.4**
 
 | Case | bun-rusty-mp3 | lamejs | Speedup |
 | --- | --- | --- | --- |
-| stereo, chirp + noise | 76 ms (132× realtime) | 694 ms (14×) | **9.14×** |
-| stereo, sine 440/880 Hz | 56 ms (179× realtime) | 346 ms (29×) | **6.18×** |
-| mono, sine 440 Hz | 30 ms (333× realtime) | 170 ms (59×) | **5.68×** |
-| decode, 10 s stereo | 17 ms (599× realtime) | — (no decoder) | — |
+| stereo, chirp + noise | 75 ms (134× realtime) | 718 ms (14×) | **9.60×** |
+| stereo, sine 440/880 Hz | 53 ms (187× realtime) | 315 ms (32×) | **5.89×** |
+| mono, sine 440 Hz | 27 ms (365× realtime) | 166 ms (60×) | **6.07×** |
+| decode, 10 s stereo | 15 ms (678× realtime) | — (no decoder) | — |
 
 **Node 24.22.1**
 
 | Case | bun-rusty-mp3 | lamejs | Speedup |
 | --- | --- | --- | --- |
-| stereo, chirp + noise | 76 ms (132× realtime) | 921 ms (11×) | **12.16×** |
-| stereo, sine 440/880 Hz | 56 ms (179× realtime) | 551 ms (18×) | **9.88×** |
-| mono, sine 440 Hz | 28 ms (351× realtime) | 322 ms (31×) | **11.31×** |
-| decode, 10 s stereo | 15 ms (672× realtime) | — (no decoder) | — |
+| stereo, chirp + noise | 80 ms (125× realtime) | 1007 ms (10×) | **12.61×** |
+| stereo, sine 440/880 Hz | 53 ms (188× realtime) | 409 ms (24×) | **7.71×** |
+| mono, sine 440 Hz | 27 ms (364× realtime) | 324 ms (31×) | **11.79×** |
+| decode, 10 s stereo | 13 ms (790× realtime) | — (no decoder) | — |
 
 Honest caveats, read before quoting these numbers:
 
-- The speedup is **5.7–12.2×**, not the 100×+ an absolute
+- The speedup is **5.9–12.6×**, not the 100×+ an absolute
   "× realtime" figure might suggest — lamejs (pure-JS LAME) is
   already fast, and the comparison is encode-vs-encode on the same
-  machine. Our absolute throughput measures 132–351× realtime on
+  machine. Our absolute throughput measures 125–365× realtime on
   this shared VM; the *relative* speedup over lamejs is what
   matters here.
 - Absolute ms move with VM load; compare speedups, not ms, across
-  runs. The 1.7.0 rebase measured 1.26× (mono 64k) to 1.38×
-  (stereo 320k) faster encode than 1.2.5, decode 1.09× (see
-  CHANGELOG).
+  runs. The 1.8.1 rebase measured ~1.05× faster encode than 1.7.0
+  on this x86-64 VM (mono 64k to stereo 320k, median of 5, 10 s
+  material), decode unchanged within noise — upstream's big
+  1.7.1/1.8.x gains are on aarch64 (NEON) and wasm+simd128, with
+  x86-64 decode ~same by upstream's own numbers (see CHANGELOG).
 - Speedup is smallest on pure tones under Bun (lamejs is fastest
   there) and largest on complex signals.
 - Quality is close to lamejs, not identical: round-trip RMS error
@@ -238,7 +240,7 @@ native binding fails the run, it does not skip the codec tests.
 
 ## How it works
 
-`src/lib.rs` is a thin napi-rs layer over `rusty_mp3` 1.7.0 (exact pin —
+`src/lib.rs` is a thin napi-rs layer over `rusty_mp3` 1.8.1 (exact pin —
 the crate states encoder output may change in minor releases, so the
 pin is deliberate). Inputs arrive as zero-copy `BufferSlice` views;
 mono s16le bytes go straight into `push_pcm_s16le` with no copy.

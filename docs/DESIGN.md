@@ -11,7 +11,7 @@ JS caller (lamejs API)
   └─ lib/loader.js     — prebuilt loading, ERR_BUN_RUSTY_MP3_NO_PREBUILT
   └─ binding.js        — napi-rs generated loader (do not hand-edit)
   └─ src/lib.rs        — thin napi layer over rusty_mp3
-  └─ rusty_mp3 1.7.0   — pure-Rust MP3 codec (exact pin)
+  └─ rusty_mp3 1.8.1   — pure-Rust MP3 codec (exact pin)
 ```
 
 The optional `flame` engine is a second, separate native module
@@ -109,7 +109,7 @@ errors (`Unsupported` for a bad sample rate on first push,
 
 ## Lessons carried over from bun-rusty-opus
 
-- **Pin the codec exact** (`=1.7.0` currently) after verifying the API against
+- **Pin the codec exact** (`=1.8.1` currently) after verifying the API against
   that version, and document why (encoder bytes may change in minor
   releases — the crate's own README says so).
 - **Never `-C target-cpu=native` in shipped builds.** The codec

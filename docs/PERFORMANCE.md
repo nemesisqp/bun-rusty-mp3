@@ -5,9 +5,41 @@ from a README — every number below was measured on this machine with
 `bench/bench.mjs` (encode) or the test suite (quality). Re-run them
 yourself: `bun bench/bench.mjs`, `node bench/bench.mjs`, `npm test`.
 
+## v0.4.0 (rusty_mp3 1.8.1) — 2026-12-28
+
+Rebase from 1.7.0 (upstream 1.7.1 NEON/simd128 kernels,
+byte-identical; 1.8.0 faster decode + encoder output/quality
+changed, upstream PEAQ +0.15 avg at CBR 96; 1.8.1 NEON long-block
+transform). Measured on this x86-64 VM vs the 1.7.0 build (10 s
+music-like material, 44.1 kHz, median of 5): encode ~**1.05×**
+across mono 64k (36→33–37 ms), stereo 128k (70→64–66 ms),
+stereo 320k (69→65 ms), VBR q4 stereo (55→50–51 ms) and mono
+(30→28–29 ms); decode unchanged within noise (14→13–14 ms) —
+upstream's large decode gains are aarch64/wasm, x86-64 ~same by
+their own numbers. Encoder output bytes change at every setting
+(CBR sizes identical; VBR q4 output ~3% smaller on this material:
+stereo 268,836→261,591 bytes, mono 138,393→133,453). Decoder
+output is byte-identical to 1.7.0 (verified by decoding a
+1.7.0-encoded file with both builds, same sha256). Round-trip RMS
+error at stereo 128k on the same material: 0.0252 → 0.0249.
+Encoder/decoder delay unchanged (528/529, round trip 1057).
+
+Bench (`bench/bench.mjs`, 10 s, 44.1 kHz, 128 kbps, median of 3):
+
+| Case | Bun 1.4.4 | Node 24.22.1 | lamejs (Bun / Node) |
+| --- | --- | --- | --- |
+| stereo, chirp + noise | 75 ms (134×) | 80 ms (125×) | 718 / 1007 ms |
+| stereo, sine 440/880 Hz | 53 ms (187×) | 53 ms (188×) | 315 / 409 ms |
+| mono, sine 440 Hz | 27 ms (365×) | 27 ms (364×) | 166 / 324 ms |
+| decode, 10 s stereo | 15 ms (678×) | 13 ms (790×) | — |
+
+Speedup over lamejs: **5.9–9.6×** (Bun), **7.7–12.6×** (Node).
+Absolute ms move with shared-VM load; the old-vs-new ratios above
+were measured back-to-back on the same VM.
+
 ## v0.3.0 (rusty_mp3 1.7.0) — 2026-12-21
 
-Current release. Rebase from 1.2.5 measured on this VM (30 s
+Rebase from 1.2.5 measured on this VM (30 s
 material, median of 3, both builds rebuilt the same way): mono 64k
 encode **1.26×**, stereo 320k **1.38×**, decode **1.09×** faster
 than 1.2.5. Output bytes change vs 1.2.5 (upstream 1.5.0

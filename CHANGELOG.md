@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.0 — unreleased
+
+- Rebase the `rusty` engine onto rusty_mp3 1.8.1 (from 1.7.0).
+  Encoder output changes at every setting (upstream 1.8.0 encoder
+  quality work; upstream reports PEAQ +0.15 avg at CBR 96); CBR
+  sizes are unchanged, VBR q4 output measured ~3% smaller on the
+  test material. Decoder output is byte-identical to 1.7.0
+  (verified). Faster: measured on the test VM (x86-64), encode
+  ~1.05x across mono 64k / stereo 128k / stereo 320k / VBR q4,
+  decode unchanged within noise — upstream's big 1.7.1/1.8.x
+  speedups are on aarch64 (NEON) and wasm+simd128 (decode up to
+  1.47–1.71x on wasm+simd128, 1.07–1.26x aarch64, per upstream).
+  Round-trip RMS error at stereo 128k on the bench material
+  improves slightly (0.0252 -> 0.0249). API unchanged; upstream's
+  `encode_f32_parallel` is not exposed (the binding is streaming).
+  The `flame` engine is untouched.
+
 ## 0.3.0 — 2026-12-21
 
 - Rebase the `rusty` engine onto rusty_mp3 1.7.0 (from 1.2.5).

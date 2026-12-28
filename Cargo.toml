@@ -1,6 +1,6 @@
 [package]
 name = "bun-rusty-mp3"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2021"
 description = "Bun/Node bindings to rusty_mp3 — a pure-Rust MP3 codec, drop-in replacement for @breezystack/lamejs"
 license = "MIT"
@@ -25,7 +25,12 @@ napi-derive = "3"
 # Measured on the test VM vs 1.2.5: mono 64k encode 1.26x faster,
 # stereo 320k 1.38x, decode 1.09x; white-noise RMS error at 128k rose
 # 0.062 -> 0.106 (the cutoff trade), speech LSD ~unchanged.
-rusty_mp3 = "=1.7.0"
+# 1.8.1 (2026-12-28) rebased from 1.7.0: 1.7.1 NEON/simd128 kernels
+# (byte-identical), 1.8.0 faster decode + encoder output/quality
+# changed (upstream PEAQ +0.15 avg at CBR 96; decoder byte-identical),
+# 1.8.1 NEON long-block transform. Measured on the test VM vs 1.7.0:
+# see docs/PERFORMANCE.md.
+rusty_mp3 = "=1.8.1"
 
 [build-dependencies]
 napi-build = "2"
